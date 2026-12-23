@@ -3,13 +3,25 @@ use std::{
     net::SocketAddr,
 };
 
-use crate::usage::{Destination, Rate, Report};
+use crate::{
+    cause::Cause,
+    usage::{Destination, Rate, Report},
+};
 
 const MAX_COUNTRIES: usize = 3;
 
 pub fn write_json(out: &mut impl Write, report: &Report) -> io::Result<()> {
     serde_json::to_writer_pretty(&mut *out, report)?;
     writeln!(out)
+}
+
+pub fn write_cause(out: &mut impl Write, name: &str, cause: &Cause) -> io::Result<()> {
+    writeln!(out, "{name}: {}", cause.summary)?;
+    writeln!(out, "  Confidence: {}", cause.confidence.label())?;
+    for fact in &cause.evidence {
+        writeln!(out, "  - {fact}")?;
+    }
+    Ok(())
 }
 
 struct Line {
@@ -155,12 +167,16 @@ mod tests {
             apps: vec![App {
                 name: "Terminal".to_owned(),
                 pids: vec![1, 2, 3],
+                executable: None,
+                cause: None,
                 rate: rate(1_250_000),
                 countries: vec!["Ireland".to_owned()],
                 destinations: Vec::new(),
                 tools: vec![Tool {
                     name: "curl".to_owned(),
                     pids: vec![1, 2],
+                    executable: None,
+                    cause: None,
                     rate: rate(1_200_000),
                     countries: vec!["Ireland".to_owned()],
                     destinations: vec![destination],

@@ -5,6 +5,8 @@ use std::{
 };
 
 use crate::{
+    cause::Cause,
+    evidence::Evidence,
     geo::Geo,
     identity::Owner,
     nettop::Row,
@@ -263,6 +265,17 @@ impl Live {
         self.selected = items.into_iter().nth(index.min(last)).map(|item| item.key);
     }
 
+    pub fn explain(&self, key: &Key, evidence: &Evidence) -> Option<Cause> {
+        let app = self.report.apps.iter().find(|app| app.name == key.app)?;
+        match &key.tool {
+            None => Some(app.explain(evidence)),
+            Some(name) => {
+                let tool = app.tools.iter().find(|tool| tool.name == *name)?;
+                Some(tool.explain(&app.name, evidence))
+            }
+        }
+    }
+
     pub fn details(&self, key: &Key) -> Vec<Detail> {
         let Some(app) = self.report.apps.iter().find(|app| app.name == key.app) else {
             return Vec::new();
@@ -373,6 +386,7 @@ pub mod tests {
             app: app.to_owned(),
             tool: tool.map(str::to_owned),
             is_vpn: false,
+            executable: None,
         };
         let connections = addresses.iter().map(|address| Connection {
             remote: Some(Endpoint {

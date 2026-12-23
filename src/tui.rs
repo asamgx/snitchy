@@ -12,6 +12,8 @@ use ratatui::{
 
 use crate::{
     Owners,
+    cause::{Cause, Confidence},
+    evidence::{Collector, Evidence},
     geo::Geo,
     live::{Detail, Item, Key, Live, State},
     nettop::Stream,
@@ -36,14 +38,16 @@ const ACTIVITY_WIDTH: u16 = 20;
 
 pub fn run(geo: Geo, show_idle: bool) -> Result<()> {
     let stream = Stream::start(None)?;
+    let collector = Collector::start()?;
     let mut terminal = ratatui::try_init()?;
-    let result = View::new(geo, show_idle).run(&mut terminal, &stream);
+    let result = View::new(geo, show_idle).run(&mut terminal, &stream, &collector);
     ratatui::restore();
     result
 }
 
 struct View {
     live: Live,
+    evidence: Evidence,
     is_filtering: bool,
     apps: TableState,
     first_detail: usize,
@@ -59,13 +63,19 @@ impl View {
     fn new(geo: Geo, show_idle: bool) -> Self {
         Self {
             live: Live::new(geo, show_idle),
+            evidence: Evidence::default(),
             is_filtering: false,
             apps: TableState::default(),
             first_detail: 0,
         }
     }
 
-    fn run(&mut self, terminal: &mut DefaultTerminal, stream: &Stream) -> Result<()> {
+    fn run(
+        &mut self,
+        terminal: &mut DefaultTerminal,
+        stream: &Stream,
+        collector: &Collector,
+    ) -> Result<()> {
         let mut owners = Owners::default();
         let mut needs_draw = true;
         loop {
@@ -85,6 +95,7 @@ impl View {
                     _ => {}
                 }
             }
+            needs_draw |= collector.drain(&mut self.evidence);
             while let Some(sample) = stream.try_next()? {
                 self.live.update(owners.resolve(sample));
                 needs_draw = true;
@@ -247,9 +258,18 @@ impl View {
         };
         let details = self.live.details(&item.key);
         self.first_detail = self.first_detail.min(details.len().saturating_sub(1));
-        let title = detail_title(item, details.len());
+        let block = panel(detail_title(item, details.len()));
+        let inside = block.inner(area);
+        frame.render_widget(block, area);
+
+        let cause = self.live.explain(&item.key, &self.evidence);
+        let why = cause.as_ref().map_or_default(cause_lines);
+        let why_height = u16::try_from(why.len()).unwrap_or(u16::MAX);
+        let [reason, connections] =
+            Layout::vertical([Constraint::Max(why_height), Constraint::Min(3)]).areas(inside);
+        frame.render_widget(Paragraph::new(why), reason);
         if details.is_empty() {
-            draw_message(frame, area, title, "No open connections.");
+            frame.render_widget("No open connections.".fg(theme::MUTED), connections);
             return;
         }
         let widths = [
@@ -260,21 +280,12 @@ impl View {
             Constraint::Fill(3),
             Constraint::Fill(2),
         ];
-        let table = Table::new(
-            details.iter().skip(self.first_detail).map(detail_row),
-            widths,
-        )
-        .header(header([
-            "",
-            "Destination",
-            "Down",
-            "Up",
-            "Owner",
-            "Country",
-        ]))
-        .column_spacing(2)
-        .block(panel(title));
-        frame.render_widget(table, area);
+        let rows = details.iter().skip(self.first_detail).map(detail_row);
+        let names = ["", "Destination", "Down", "Up", "Owner", "Country"];
+        let table = Table::new(rows, widths)
+            .header(header(names))
+            .column_spacing(2);
+        frame.render_widget(table, connections);
     }
 
     fn draw_footer(&self, frame: &mut Frame, area: Rect) {
@@ -375,6 +386,25 @@ fn detail_title(item: &Item, destinations: usize) -> String {
     )
 }
 
+fn cause_lines(cause: &Cause) -> Vec<Line<'static>> {
+    const MAX_FACTS: usize = 2;
+    let color = match cause.confidence {
+        Confidence::Known => theme::GREEN,
+        Confidence::Likely => theme::YELLOW,
+        Confidence::Unknown => theme::PEACH,
+    };
+    let summary = Line::from(vec![
+        "Why: ".fg(theme::MAUVE).bold(),
+        Span::raw(cause.summary.clone()),
+        format!("  {}", cause.confidence.label()).fg(color),
+    ]);
+    let facts = cause.evidence.iter().take(MAX_FACTS);
+    std::iter::once(summary)
+        .chain(facts.map(|fact| Line::from(format!("     {fact}").fg(theme::MUTED))))
+        .chain([Line::default()])
+        .collect()
+}
+
 fn detail_row(detail: &Detail) -> Row<'static> {
     let destination = &detail.destination;
     let (state, color) = match detail.state {
@@ -453,6 +483,7 @@ mod tests {
             "└ curl",
             "Terminal: 2 destinations, pid 1",
             "192.0.2.3:443",
+            "Why: Tools running inside it: curl  Known",
         ] {
             assert!(screen.contains(expected), "{expected}\n{screen}");
         }

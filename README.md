@@ -6,7 +6,7 @@ A read-only macOS command-line tool and TUI that answers one question:
 **what is using my network, and why?**
 
 **Status:** early development. Snitchy can show live which apps are using the
-network and where their traffic goes. The rest is on the [roadmap](ROADMAP.md).
+network, where their traffic goes and why. The rest is on the [roadmap](ROADMAP.md).
 
 ## Why
 
@@ -53,6 +53,25 @@ connections. New ones are marked and closed ones fade before they disappear.
 | `a` | Show or hide idle apps |
 | `p` | Pause or resume |
 | `q` | Quit |
+
+Each app comes with a reason, and how sure Snitchy is of it:
+
+- **Known**: macOS reported it recently, or it follows directly from the process.
+- **Likely**: the evidence is older or indirect.
+- **Unknown**: Snitchy has no explanation, and says so.
+
+To ask about one app, run `snitchy why`:
+
+```
+$ snitchy why background
+macOS background downloads: Transferring Apple Intelligence models, 65% done
+  Confidence: Known
+  - mobileassetd log: started com.apple.MobileAsset.UAF.FM.GenerativeModels
+  - mobileassetd log: 3.7 GB of 5.7 GB
+```
+
+macOS only lets administrator accounts read the log these details come from. Other
+accounts get a general description of each service instead.
 
 To print one measurement instead, run `snitchy --connections`:
 

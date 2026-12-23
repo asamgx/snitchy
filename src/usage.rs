@@ -3,11 +3,14 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     net::IpAddr,
     ops::AddAssign,
+    path::{Path, PathBuf},
 };
 
 use serde::Serialize;
 
 use crate::{
+    cause::{self, Cause, Subject},
+    evidence::Evidence,
     geo::Geo,
     identity::Owner,
     nettop::{Endpoint, Row},
@@ -45,6 +48,7 @@ struct Route {
 struct Group {
     traffic: Traffic,
     pids: HashSet<i32>,
+    executable: Option<PathBuf>,
     routes: HashMap<Route, Traffic>,
 }
 
@@ -101,6 +105,9 @@ pub struct Report {
 pub struct App {
     pub name: String,
     pub pids: Vec<i32>,
+    pub executable: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<Cause>,
     #[serde(flatten)]
     pub rate: Rate,
     pub countries: Vec<String>,
@@ -112,6 +119,9 @@ pub struct App {
 pub struct Tool {
     pub name: String,
     pub pids: Vec<i32>,
+    pub executable: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<Cause>,
     #[serde(flatten)]
     pub rate: Rate,
     pub countries: Vec<String>,
@@ -158,6 +168,9 @@ impl Usage {
                 None => &mut app.own,
             };
             group.record(row, is_baseline);
+            if group.executable.is_none() {
+                group.executable.clone_from(&owner.executable);
+            }
             if owner.is_vpn {
                 self.vpns.insert(owner.app.clone());
             }
@@ -206,6 +219,8 @@ impl Usage {
                 Tool {
                     name: name.clone(),
                     pids: sorted(&group.pids),
+                    executable: group.executable.as_deref().map(display_path),
+                    cause: None,
                     rate: self.rate(group.traffic),
                     countries: countries(&destinations),
                     destinations,
@@ -225,6 +240,8 @@ impl Usage {
         App {
             name: name.to_owned(),
             pids: sorted(&pids),
+            executable: app.own.executable.as_deref().map(display_path),
+            cause: None,
             rate: self.rate(traffic),
             countries: countries(destinations.iter().chain(everywhere)),
             destinations,
@@ -270,6 +287,49 @@ impl Usage {
     }
 }
 
+impl Report {
+    pub fn explain(&mut self, evidence: &Evidence) {
+        for app in &mut self.apps {
+            app.cause = Some(app.explain(evidence));
+            for tool in &mut app.tools {
+                tool.cause = Some(tool.explain(&app.name, evidence));
+            }
+        }
+    }
+}
+
+impl App {
+    pub fn explain(&self, evidence: &Evidence) -> Cause {
+        let subject = Subject {
+            name: &self.name,
+            host: None,
+            executable: self.executable.as_deref(),
+            tools: self.tools.iter().map(|tool| tool.name.as_str()).collect(),
+        };
+        cause::explain(&subject, evidence)
+    }
+}
+
+impl Tool {
+    pub fn explain(&self, host: &str, evidence: &Evidence) -> Cause {
+        let subject = Subject {
+            name: &self.name,
+            host: Some(host),
+            executable: self.executable.as_deref(),
+            tools: Vec::new(),
+        };
+        cause::explain(&subject, evidence)
+    }
+}
+
+fn display_path(path: &Path) -> String {
+    let home = std::env::home_dir().unwrap_or_default();
+    match path.strip_prefix(&home) {
+        Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),
+        _ => path.display().to_string(),
+    }
+}
+
 fn sorted(pids: &HashSet<i32>) -> Vec<i32> {
     let mut pids: Vec<_> = pids.iter().copied().collect();
     pids.sort_unstable();
@@ -301,6 +361,7 @@ mod tests {
             app: app.to_owned(),
             tool: tool.map(str::to_owned),
             is_vpn: app == "VPN",
+            executable: None,
         }
     }
 

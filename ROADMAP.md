@@ -37,10 +37,12 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 4. Why
 
-- [ ] Mark each cause as `Known`, `Likely` or `Unknown`, with its evidence
-- [ ] Explain macOS background downloads, with progress where available
-- [ ] Explain App Store, software updates, iCloud, Photos and Time Machine
-- [ ] `snitchy why <app>`
+- [x] Mark each cause as `Known`, `Likely` or `Unknown`, with its evidence
+- [x] Explain macOS background downloads, with progress where available
+- [x] Explain App Store installs and updates
+- [x] Show the cause in the live view and with `snitchy why <app>`
+- [ ] Confirm the macOS update and Time Machine explanations against real runs
+- [ ] Name the app behind iCloud and Photos traffic, if macOS reveals it
 
 ## 5. History
 

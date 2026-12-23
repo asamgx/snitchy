@@ -1,12 +1,13 @@
 use std::path::{Component, Path, PathBuf};
 
-use crate::process::Process;
+use crate::{process::Process, services};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Owner {
     pub app: String,
     pub tool: Option<String>,
     pub is_vpn: bool,
+    pub executable: Option<PathBuf>,
 }
 
 pub fn identify(process: &Process, fallback_name: &str) -> Owner {
@@ -16,6 +17,7 @@ pub fn identify(process: &Process, fallback_name: &str) -> Owner {
             app: service_name(fallback_name).map_or_else(|| visible(fallback_name), str::to_owned),
             tool: None,
             is_vpn,
+            executable: process.executable.clone(),
         };
     };
 
@@ -37,6 +39,7 @@ pub fn identify(process: &Process, fallback_name: &str) -> Owner {
             app: standalone_name(executable, &process.arguments),
             tool: None,
             is_vpn,
+            executable: process.executable.clone(),
         };
     };
 
@@ -51,6 +54,7 @@ pub fn identify(process: &Process, fallback_name: &str) -> Owner {
         app: bundle_name(&host),
         tool,
         is_vpn,
+        executable: process.executable.clone(),
     }
 }
 
@@ -171,24 +175,7 @@ fn script_name(arguments: &[String]) -> Option<String> {
 }
 
 fn service_name(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "apsd" => "Apple push notifications",
-        "appstoreagent" | "appstored" => "App Store",
-        "bird" | "cloudd" => "iCloud",
-        "com.apple.Safari.SafeBrowsing.Service" => "Safari Safe Browsing",
-        "io.tailscale.ipn.macsys.network-extension" => "Tailscale",
-        "mDNSResponder" => "DNS lookups",
-        "mobileassetd" => "macOS asset downloads",
-        "netbiosd" => "Windows file sharing discovery",
-        "nsurlsessiond" => "macOS background downloads",
-        "rapportd" => "Nearby Apple devices",
-        "sharingd" => "AirDrop and sharing",
-        "softwareupdated" => "macOS software updates",
-        "syspolicyd" => "macOS app security checks",
-        "timed" => "Date and time",
-        "trustd" => "Certificate checks",
-        _ => return None,
-    })
+    services::find(name).map(|service| service.name)
 }
 
 #[cfg(test)]
