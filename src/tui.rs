@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
 use ratatui::{
@@ -18,7 +18,9 @@ use crate::{
     history::Recorder,
     live::{Detail, Item, Key, Live, State},
     nettop::Stream,
+    notice::{Notices, SignatureChecker},
     output::{destination_label, format_rate, summarise},
+    usual_networks,
 };
 
 mod theme {
@@ -40,7 +42,11 @@ const ACTIVITY_WIDTH: u16 = 20;
 pub fn run(geo: Geo, show_idle: bool, keeps_history: bool) -> Result<()> {
     let stream = Stream::start(None)?;
     let collector = Collector::start()?;
+    let usual_networks = usual_networks(&geo);
+    let has_history_failed = usual_networks.is_err();
     let mut view = View::new(geo, show_idle);
+    view.notices = Notices::new(usual_networks.unwrap_or_default());
+    view.has_history_failed = has_history_failed;
     if keeps_history {
         match Recorder::open() {
             Ok(recorder) => view.recorder = recorder,
@@ -59,6 +65,7 @@ pub fn run(geo: Geo, show_idle: bool, keeps_history: bool) -> Result<()> {
 struct View {
     live: Live,
     evidence: Evidence,
+    notices: Notices,
     recorder: Option<Recorder>,
     has_history_failed: bool,
     is_filtering: bool,
@@ -77,6 +84,7 @@ impl View {
         Self {
             live: Live::new(geo, show_idle),
             evidence: Evidence::default(),
+            notices: Notices::default(),
             recorder: None,
             has_history_failed: false,
             is_filtering: false,
@@ -92,6 +100,7 @@ impl View {
         collector: &Collector,
     ) -> Result<()> {
         let mut owners = Owners::default();
+        let mut signatures = SignatureChecker::start();
         let mut needs_draw = true;
         loop {
             if needs_draw {
@@ -111,6 +120,7 @@ impl View {
                 }
             }
             needs_draw |= collector.drain(&mut self.evidence);
+            needs_draw |= signatures.drain(&mut self.notices);
             while let Some(sample) = stream.try_next()? {
                 let rows = owners.resolve(sample);
                 if let Some(recorder) = &mut self.recorder
@@ -120,6 +130,7 @@ impl View {
                     self.has_history_failed = true;
                 }
                 self.live.update(rows);
+                signatures.request(self.live.programs());
                 needs_draw = true;
             }
         }
@@ -187,9 +198,16 @@ impl View {
 
         let items = self.live.items();
         let index = self.live.selected_index(&items);
+        let notices = self.live.notices(&self.notices);
         self.draw_header(frame, header);
-        self.draw_apps(frame, apps, &items, index);
-        self.draw_details(frame, details, items.get(index));
+        self.draw_apps(frame, apps, &items, index, &notices);
+        let reasons = items.get(index).and_then(|item| notices.get(&item.key));
+        self.draw_details(
+            frame,
+            details,
+            items.get(index),
+            reasons.map_or(&[], Vec::as_slice),
+        );
         self.draw_footer(frame, footer);
     }
 
@@ -225,7 +243,14 @@ impl View {
         }
     }
 
-    fn draw_apps(&mut self, frame: &mut Frame, area: Rect, items: &[Item], index: usize) {
+    fn draw_apps(
+        &mut self,
+        frame: &mut Frame,
+        area: Rect,
+        items: &[Item],
+        index: usize,
+        notices: &HashMap<Key, Vec<String>>,
+    ) {
         let title = format!(" Apps by {} ", self.live.sort.label());
         if items.is_empty() {
             let message = if !self.live.has_data() {
@@ -246,7 +271,7 @@ impl View {
                 Modifier::BOLD
             });
             Row::new([
-                Cell::new(item_label(item)).style(name),
+                Cell::new(name_line(item, notices.contains_key(&item.key))).style(name),
                 rate_cell(item.rate.down_bytes_per_second, theme::GREEN),
                 rate_cell(item.rate.up_bytes_per_second, theme::BLUE),
                 Cell::new(self.activity(&item.key)).fg(theme::MAUVE),
@@ -276,7 +301,13 @@ impl View {
         format!("{:>width$}", sparkline(&recent))
     }
 
-    fn draw_details(&mut self, frame: &mut Frame, area: Rect, item: Option<&Item>) {
+    fn draw_details(
+        &mut self,
+        frame: &mut Frame,
+        area: Rect,
+        item: Option<&Item>,
+        notices: &[String],
+    ) {
         let Some(item) = item else {
             draw_message(frame, area, " Connections ".to_owned(), "");
             return;
@@ -288,7 +319,8 @@ impl View {
         frame.render_widget(block, area);
 
         let cause = self.live.explain(&item.key, &self.evidence);
-        let why = cause.as_ref().map_or_default(cause_lines);
+        let mut why = notice_lines(notices);
+        why.extend(cause.as_ref().map_or_default(cause_lines));
         let why_height = u16::try_from(why.len()).unwrap_or(u16::MAX);
         let [reason, connections] =
             Layout::vertical([Constraint::Max(why_height), Constraint::Min(3)]).areas(inside);
@@ -389,6 +421,26 @@ fn item_label(item: &Item) -> String {
         (Some(tool), 1) => format!("  └ {tool}"),
         (Some(tool), count) => format!("  └ {tool} ({count})"),
     }
+}
+
+fn name_line(item: &Item, is_worth_a_look: bool) -> Line<'static> {
+    let mut line = Line::from(item_label(item));
+    if is_worth_a_look {
+        line.push_span(" !".fg(theme::PEACH).bold());
+    }
+    line
+}
+
+fn notice_lines(notices: &[String]) -> Vec<Line<'static>> {
+    notices
+        .iter()
+        .map(|reason| {
+            Line::from(vec![
+                "Worth a look: ".fg(theme::PEACH).bold(),
+                Span::raw(reason.clone()),
+            ])
+        })
+        .collect()
 }
 
 fn detail_title(item: &Item, destinations: usize) -> String {

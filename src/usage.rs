@@ -14,6 +14,7 @@ use crate::{
     geo::Geo,
     identity::Owner,
     nettop::{Endpoint, Row},
+    notice::Notices,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -108,6 +109,9 @@ pub struct App {
     pub executable: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
+    pub worth_a_look: Vec<String>,
+    #[serde(skip)]
+    pub program: Option<PathBuf>,
     #[serde(flatten)]
     pub rate: Rate,
     pub countries: Vec<String>,
@@ -122,6 +126,9 @@ pub struct Tool {
     pub executable: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
+    pub worth_a_look: Vec<String>,
+    #[serde(skip)]
+    pub program: Option<PathBuf>,
     #[serde(flatten)]
     pub rate: Rate,
     pub countries: Vec<String>,
@@ -221,6 +228,8 @@ impl Usage {
                     pids: sorted(&group.pids),
                     executable: group.executable.as_deref().map(display_path),
                     cause: None,
+                    worth_a_look: Vec::new(),
+                    program: group.executable.clone(),
                     rate: self.rate(group.traffic),
                     countries: countries(&destinations),
                     destinations,
@@ -242,6 +251,8 @@ impl Usage {
             pids: sorted(&pids),
             executable: app.own.executable.as_deref().map(display_path),
             cause: None,
+            worth_a_look: Vec::new(),
+            program: app.own.executable.clone(),
             rate: self.rate(traffic),
             countries: countries(destinations.iter().chain(everywhere)),
             destinations,
@@ -298,7 +309,35 @@ impl Report {
     }
 }
 
+impl Report {
+    pub fn programs(&self) -> impl Iterator<Item = &Path> {
+        self.apps.iter().flat_map(|app| {
+            let tools = app.tools.iter().map(|tool| &tool.program);
+            tools.chain([&app.program]).filter_map(Option::as_deref)
+        })
+    }
+
+    pub fn add_notices(&mut self, notices: &Notices) {
+        for app in &mut self.apps {
+            app.worth_a_look = app.notices(notices);
+            for tool in &mut app.tools {
+                tool.worth_a_look = tool.notices(notices);
+            }
+        }
+    }
+}
+
 impl App {
+    pub fn notices(&self, notices: &Notices) -> Vec<String> {
+        let networks = self
+            .destinations
+            .iter()
+            .filter_map(|to| to.network.as_deref());
+        let mut found = program_notices(self.program.as_deref(), notices);
+        found.extend(notices.about_networks(&self.name, networks));
+        found
+    }
+
     pub fn explain(&self, evidence: &Evidence) -> Cause {
         let subject = Subject {
             name: &self.name,
@@ -311,6 +350,10 @@ impl App {
 }
 
 impl Tool {
+    pub fn notices(&self, notices: &Notices) -> Vec<String> {
+        program_notices(self.program.as_deref(), notices)
+    }
+
     pub fn explain(&self, host: &str, evidence: &Evidence) -> Cause {
         let subject = Subject {
             name: &self.name,
@@ -320,6 +363,10 @@ impl Tool {
         };
         cause::explain(&subject, evidence)
     }
+}
+
+fn program_notices(program: Option<&Path>, notices: &Notices) -> Vec<String> {
+    program.map_or_default(|program| notices.about_program(program))
 }
 
 fn display_path(path: &Path) -> String {

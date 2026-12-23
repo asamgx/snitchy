@@ -73,6 +73,16 @@ macOS background downloads: Transferring Apple Intelligence models, 65% done
 macOS only lets administrator accounts read the log these details come from. Other
 accounts get a general description of each service instead.
 
+An app marked `!` is worth a look, and Snitchy says why:
+
+- It runs from an unusual place, such as Downloads, a temporary folder or a disk image.
+- It has no signature, its signature names no developer known to Apple, or the program
+  was changed after it was signed. This is checked for apps, not command-line tools.
+- It normally uses only a few networks, and has just used a new one. This needs at least
+  three days of history.
+
+These are reasons to check, not a verdict. Many good apps match one of them.
+
 While the live view is open, Snitchy keeps a history on your Mac:
 
 | Command | What it does |

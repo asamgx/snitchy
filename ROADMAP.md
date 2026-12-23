@@ -52,8 +52,8 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 6. Worth a look
 
-- [ ] Point out unsigned apps, unusual file locations and first-time destinations
-- [ ] Always show the reasons, and never label an app malicious
+- [x] Point out unsigned apps, unusual file locations and first-time destinations
+- [x] Always show the reasons, and never label an app malicious
 
 ## 7. Design pass
 

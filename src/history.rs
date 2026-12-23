@@ -23,6 +23,7 @@ const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
 const USAGE_DAYS: i64 = 30;
 const DESTINATION_DAYS: i64 = 90;
 const DAY: i64 = 86_400;
+const MIN_RECORDED_DAYS: i64 = 3;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS usage (
@@ -44,6 +45,8 @@ CREATE TABLE IF NOT EXISTS destinations (
     PRIMARY KEY (app, tool, ip)
 ) WITHOUT ROWID;
 ";
+
+pub type UsualNetworks = HashMap<String, HashSet<String>>;
 
 pub struct Store(Connection);
 
@@ -104,6 +107,38 @@ impl Store {
     fn new(connection: Connection) -> Result<Self> {
         connection.execute_batch(SCHEMA)?;
         Ok(Self(connection))
+    }
+
+    pub fn open_existing() -> Result<Option<Self>> {
+        match geo::directory() {
+            Some(directory) if directory.join("history.db").exists() => {
+                Self::open_in(&directory).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub fn usual_networks(&self, geo: &Geo, now: i64) -> Result<UsualNetworks> {
+        let mut statement = self.0.prepare(
+            "SELECT app, ip, network FROM destinations
+             WHERE tool = '' AND first_seen < ?1 AND app IN (
+                SELECT app FROM usage WHERE tool = '' AND minute < ?1
+                GROUP BY app HAVING COUNT(DISTINCT minute / 86400) >= ?2)",
+        )?;
+        let rows = statement.query_map([now - DAY, MIN_RECORDED_DAYS], |row| {
+            let network: Option<String> = row.get(2)?;
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, network))
+        })?;
+        let mut usual = UsualNetworks::new();
+        for row in rows {
+            let (app, ip, network) = row?;
+            let network = match network {
+                Some(network) => Some(network),
+                None => geo.locate(ip.parse()?).network,
+            };
+            usual.entry(app).or_default().extend(network);
+        }
+        Ok(usual)
     }
 
     pub fn clear(&self) -> Result<()> {
@@ -212,7 +247,6 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// Returns nothing when another Snitchy is already recording.
     pub fn open() -> Result<Option<Self>> {
         let directory = geo::directory().context("could not find your home folder")?;
         fs::create_dir_all(&directory)?;
@@ -408,6 +442,24 @@ mod tests {
         assert_eq!(count(), (0, 1));
         store.clear().unwrap();
         assert_eq!(count(), (0, 0));
+    }
+
+    #[test]
+    fn learns_usual_networks_after_enough_days() {
+        let mut recorder = recorder();
+        for day in 0..3 {
+            recorder.add(&[row("Slack", None, 1, &[])], NOON + day * DAY);
+            flush(&mut recorder, NOON + day * DAY);
+        }
+        let store = &recorder.store;
+        store
+            .0
+            .execute("UPDATE destinations SET network = 'Example'", [])
+            .unwrap();
+        let usual = |now| store.usual_networks(&Geo::default(), now).unwrap();
+        assert!(usual(NOON + 2 * DAY).is_empty());
+        let usual = usual(NOON + 3 * DAY + 60);
+        assert_eq!(usual["Slack"], HashSet::from(["Example".to_owned()]));
     }
 
     #[test]

@@ -2,6 +2,7 @@ use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet, VecDeque},
     net::IpAddr,
+    path::Path,
 };
 
 use crate::{
@@ -10,6 +11,7 @@ use crate::{
     geo::Geo,
     identity::Owner,
     nettop::Row,
+    notice::Notices,
     output::destination_label,
     usage::{App, Destination, Rate, Report, Usage},
 };
@@ -267,6 +269,22 @@ impl Live {
         };
         let index = self.selected_index(&items).saturating_add_signed(step);
         self.selected = items.into_iter().nth(index.min(last)).map(|item| item.key);
+    }
+
+    pub fn programs(&self) -> impl Iterator<Item = &Path> {
+        self.report.programs()
+    }
+
+    pub fn notices(&self, notices: &Notices) -> HashMap<Key, Vec<String>> {
+        let mut found = HashMap::new();
+        for app in &self.report.apps {
+            found.insert(app_key(app), app.notices(notices));
+            for tool in &app.tools {
+                found.insert(tool_key(app, &tool.name), tool.notices(notices));
+            }
+        }
+        found.retain(|_, reasons| !reasons.is_empty());
+        found
     }
 
     pub fn explain(&self, key: &Key, evidence: &Evidence) -> Option<Cause> {

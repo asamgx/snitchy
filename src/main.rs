@@ -5,6 +5,7 @@ mod history;
 mod identity;
 mod live;
 mod nettop;
+mod notice;
 mod output;
 mod process;
 mod services;
@@ -22,9 +23,10 @@ use clap::{Parser, Subcommand};
 use crate::{
     evidence::{Collector, Evidence},
     geo::Geo,
-    history::Store,
+    history::{Store, UsualNetworks},
     identity::Owner,
     nettop::{Row, Sample},
+    notice::Notices,
     usage::{Report, Usage},
 };
 
@@ -122,17 +124,36 @@ fn print_once(cli: &Cli, geo: &Geo) -> Result<()> {
         eprintln!("Measuring for {seconds} s...");
     }
 
-    let report = if cli.json {
+    let mut report = if cli.json {
         measure_and_explain(seconds, geo, cli.all)?
     } else {
         measure(seconds)?.report(geo, cli.all)
     };
+    add_notices(&mut report, geo)?;
+    let mut out = io::stdout().lock();
     let written = if cli.json {
-        output::write_json(&mut io::stdout().lock(), &report)
+        output::write_json(&mut out, &report)
     } else {
-        output::write_text(&mut io::stdout().lock(), &report, cli.connections)
+        output::write_text(&mut out, &report, cli.connections)
+            .and_then(|()| output::write_notices(&mut out, &report))
     };
     ignore_closed_pipe(written)
+}
+
+fn add_notices(report: &mut Report, geo: &Geo) -> Result<()> {
+    let mut notices = Notices::new(usual_networks(geo)?);
+    for program in report.programs() {
+        notices.check(program);
+    }
+    report.add_notices(&notices);
+    Ok(())
+}
+
+fn usual_networks(geo: &Geo) -> Result<UsualNetworks> {
+    match Store::open_existing()? {
+        Some(store) => store.usual_networks(geo, evidence::now()),
+        None => Ok(UsualNetworks::new()),
+    }
 }
 
 fn ignore_closed_pipe(written: io::Result<()>) -> Result<()> {
@@ -179,17 +200,23 @@ fn print_why(name: &str) -> Result<()> {
     if io::stderr().is_terminal() {
         eprintln!("Measuring for {SECONDS} s and checking the macOS log...");
     }
-    let report = measure_and_explain(SECONDS, &Geo::default(), true)?;
+    let geo = Geo::load();
+    let mut report = measure_and_explain(SECONDS, &geo, true)?;
+    add_notices(&mut report, &geo)?;
     let wanted = name.to_lowercase();
     let mut out = io::stdout().lock();
     let mut has_match = false;
     for app in &report.apps {
-        let tools = app.tools.iter().map(|tool| (&tool.name, &tool.cause));
-        for (name, cause) in [(&app.name, &app.cause)].into_iter().chain(tools) {
+        let tools = app
+            .tools
+            .iter()
+            .map(|tool| (&tool.name, &tool.cause, &tool.worth_a_look));
+        let own = (&app.name, &app.cause, &app.worth_a_look);
+        for (name, cause, notices) in [own].into_iter().chain(tools) {
             if let Some(cause) = cause
                 && name.to_lowercase().contains(&wanted)
             {
-                output::write_cause(&mut out, name, cause)?;
+                output::write_cause(&mut out, name, cause, notices)?;
                 has_match = true;
             }
         }

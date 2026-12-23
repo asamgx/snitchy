@@ -18,11 +18,19 @@ pub fn write_json(out: &mut impl Write, report: &impl Serialize) -> io::Result<(
     writeln!(out)
 }
 
-pub fn write_cause(out: &mut impl Write, name: &str, cause: &Cause) -> io::Result<()> {
+pub fn write_cause(
+    out: &mut impl Write,
+    name: &str,
+    cause: &Cause,
+    notices: &[String],
+) -> io::Result<()> {
     writeln!(out, "{name}: {}", cause.summary)?;
     writeln!(out, "  Confidence: {}", cause.confidence.label())?;
     for fact in &cause.evidence {
         writeln!(out, "  - {fact}")?;
+    }
+    for reason in notices {
+        writeln!(out, "  Worth a look: {reason}")?;
     }
     Ok(())
 }
@@ -101,6 +109,26 @@ fn lines(report: &Report, show_connections: bool) -> Vec<Line> {
         }
     }
     lines
+}
+
+pub fn write_notices(out: &mut impl Write, report: &Report) -> io::Result<()> {
+    let mut has_title = false;
+    for app in &report.apps {
+        let tools = app
+            .tools
+            .iter()
+            .map(|tool| (&tool.name, &tool.worth_a_look));
+        for (name, reasons) in [(&app.name, &app.worth_a_look)].into_iter().chain(tools) {
+            for reason in reasons {
+                if !has_title {
+                    writeln!(out, "\nWorth a look")?;
+                    has_title = true;
+                }
+                writeln!(out, "  {name}: {reason}")?;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn destination_label(destination: &Destination) -> String {
@@ -244,6 +272,8 @@ mod tests {
                 pids: vec![1, 2, 3],
                 executable: None,
                 cause: None,
+                worth_a_look: Vec::new(),
+                program: None,
                 rate: rate(1_250_000),
                 countries: vec!["Ireland".to_owned()],
                 destinations: Vec::new(),
@@ -252,6 +282,8 @@ mod tests {
                     pids: vec![1, 2],
                     executable: None,
                     cause: None,
+                    worth_a_look: Vec::new(),
+                    program: None,
                     rate: rate(1_200_000),
                     countries: vec!["Ireland".to_owned()],
                     destinations: vec![destination],
@@ -323,5 +355,22 @@ mod tests {
         assert_eq!(json["apps"][0]["name"], "Terminal");
         assert_eq!(tool["down_bytes_per_second"], 1_200_000);
         assert_eq!(tool["destinations"][0]["country"], "Ireland");
+    }
+
+    #[test]
+    fn prints_notices_only_when_there_are_some() {
+        let mut report = report();
+        let print = |report: &Report| {
+            let mut out = Vec::new();
+            write_notices(&mut out, report).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        assert_eq!(print(&report), "");
+        let name = report.apps[0].name.clone();
+        report.apps[0].worth_a_look.push("A reason".to_owned());
+        assert_eq!(
+            print(&report),
+            format!("\nWorth a look\n  {name}: A reason\n")
+        );
     }
 }
