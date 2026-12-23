@@ -1,8 +1,10 @@
 mod geo;
 mod identity;
+mod live;
 mod nettop;
 mod output;
 mod process;
+mod tui;
 mod usage;
 
 use std::{
@@ -13,23 +15,33 @@ use std::{
 use anyhow::{Result, ensure};
 use clap::{Parser, Subcommand};
 
-use crate::{geo::Geo, identity::Owner, usage::Usage};
+use crate::{
+    geo::Geo,
+    identity::Owner,
+    nettop::{Row, Sample},
+    usage::Usage,
+};
 
 #[derive(Parser)]
 #[command(version, about, args_conflicts_with_subcommands = true)]
+#[allow(clippy::struct_excessive_bools)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Action>,
 
-    /// How long to measure, in seconds
-    #[arg(short, long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=3600))]
-    seconds: u32,
+    /// Print one measurement instead of opening the live view
+    #[arg(short, long)]
+    once: bool,
 
-    /// Include apps that used no data while measuring
+    /// Measure for this many seconds, then print the result [default: 3]
+    #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..=3600))]
+    seconds: Option<u32>,
+
+    /// Include apps that used no data
     #[arg(short, long)]
     all: bool,
 
-    /// List the IP addresses each app talked to
+    /// Print the IP addresses each app talked to
     #[arg(short, long)]
     connections: bool,
 
@@ -51,14 +63,24 @@ fn main() -> Result<()> {
     }
 
     let geo = Geo::load();
+    let prints_once = cli.once || cli.json || cli.connections || cli.seconds.is_some();
+    if prints_once || !io::stdout().is_terminal() {
+        print_once(&cli, &geo)
+    } else {
+        tui::run(geo, cli.all)
+    }
+}
+
+fn print_once(cli: &Cli, geo: &Geo) -> Result<()> {
+    let seconds = cli.seconds.unwrap_or(3);
     if io::stderr().is_terminal() {
         if !geo.is_complete() {
             eprintln!("Run `snitchy update-db` once to see countries and network owners.");
         }
-        eprintln!("Measuring for {} s...", cli.seconds);
+        eprintln!("Measuring for {seconds} s...");
     }
 
-    let report = measure(cli.seconds)?.report(&geo, cli.all);
+    let report = measure(seconds)?.report(geo, cli.all);
     let written = if cli.json {
         output::write_json(&mut io::stdout().lock(), &report)
     } else {
@@ -71,22 +93,37 @@ fn main() -> Result<()> {
 }
 
 fn measure(seconds: u32) -> Result<Usage> {
-    let stream = nettop::Stream::start(seconds)?;
-    let mut owners: HashMap<i32, Owner> = HashMap::new();
+    let stream = nettop::Stream::start(Some(seconds))?;
+    let mut owners = Owners::default();
     let mut usage = Usage::default();
-
     for sample in stream.samples() {
-        for row in &sample {
-            owners
-                .entry(row.pid)
-                .or_insert_with(|| identity::identify(&process::inspect(row.pid), &row.name));
-        }
-        usage.record_sample(sample.iter().map(|row| (&owners[&row.pid], row)));
+        let rows = owners.resolve(sample);
+        usage.record_sample(rows.iter().map(|(owner, row)| (owner, row)));
     }
-
     ensure!(
         !usage.is_empty(),
         "nettop did not report any network traffic"
     );
     Ok(usage)
+}
+
+#[derive(Default)]
+struct Owners(HashMap<i32, Owner>);
+
+impl Owners {
+    fn resolve(&mut self, sample: Sample) -> Vec<(Owner, Row)> {
+        // macOS reuses pids, so forget the ones that are gone.
+        self.0
+            .retain(|pid, _| sample.iter().any(|row| row.pid == *pid));
+        sample
+            .into_iter()
+            .map(|row| {
+                let owner = self
+                    .0
+                    .entry(row.pid)
+                    .or_insert_with(|| identity::identify(&process::inspect(row.pid), &row.name));
+                (owner.clone(), row)
+            })
+            .collect()
+    }
 }

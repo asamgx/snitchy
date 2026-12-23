@@ -5,8 +5,8 @@
 A read-only macOS command-line tool and TUI that answers one question:
 **what is using my network, and why?**
 
-**Status:** early development. Snitchy can show which apps are using the network
-and where their traffic goes. The rest is on the [roadmap](ROADMAP.md).
+**Status:** early development. Snitchy can show live which apps are using the
+network and where their traffic goes. The rest is on the [roadmap](ROADMAP.md).
 
 ## Why
 
@@ -38,8 +38,23 @@ Build it with a recent version of Rust:
 ```bash
 cargo install --path .
 snitchy update-db
-snitchy --connections
+snitchy
 ```
+
+This opens the live view, which updates every second. Select an app to see its
+connections. New ones are marked and closed ones fade before they disappear.
+
+| Key | What it does |
+|---|---|
+| `↑` `↓` | Select an app or tool |
+| `[` `]` | Scroll the connections |
+| `/` | Filter by app, IP address, owner or country |
+| `s` | Change the sort order |
+| `a` | Show or hide idle apps |
+| `p` | Pause or resume |
+| `q` | Quit |
+
+To print one measurement instead, run `snitchy --connections`:
 
 ```
 App                           Down          Up  Where
@@ -55,10 +70,11 @@ to stay current. Without it, Snitchy still shows apps and IP addresses.
 
 | Option | What it does |
 |---|---|
-| `--seconds <N>` | Measure for N seconds instead of 3 |
-| `--connections` | List the IP addresses each app talked to |
+| `--once` | Print one measurement instead of opening the live view |
+| `--seconds <N>` | Print one measurement that lasts N seconds instead of 3 |
+| `--connections` | Print one measurement with the IP addresses each app talked to |
+| `--json` | Print one measurement as JSON |
 | `--all` | Include apps and connections that used no data |
-| `--json` | Print JSON |
 
 Countries are approximate, and large services often answer from a server near you
 rather than from their home country. A VPN hides what its own connections carry.

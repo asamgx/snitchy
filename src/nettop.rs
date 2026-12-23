@@ -5,15 +5,15 @@ use std::{
     os::fd::{FromRawFd, OwnedFd},
     process::{Child, Command, Stdio},
     ptr,
-    sync::mpsc::{self, Receiver},
+    sync::mpsc::{self, Receiver, TryRecvError},
     thread,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::usage::Traffic;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub name: String,
     pub pid: i32,
@@ -21,7 +21,7 @@ pub struct Row {
     pub connections: Vec<Connection>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Connection {
     pub remote: Option<Endpoint>,
     pub uses_vpn: bool,
@@ -42,13 +42,15 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub fn start(seconds: u32) -> Result<Self> {
+    pub fn start(seconds: Option<u32>) -> Result<Self> {
+        // The first sample is cumulative, so ask for one more. Zero means no limit.
+        let count = seconds.map_or(0, |seconds| seconds + 1);
         // nettop block-buffers its output unless stdout is a terminal.
         let (reader, terminal) = open_terminal()?;
         let child = Command::new("/usr/bin/nettop")
             .args(["-x", "-d", "-n", "-t", "external"])
             .args(["-J", "interface,bytes_in,bytes_out", "-s", "1"])
-            .args(["-L", &(seconds + 1).to_string()])
+            .args(["-L", &count.to_string()])
             // nettop spins at full CPU when stdin is at end of file.
             .stdin(Stdio::from(terminal.try_clone()?))
             .stdout(Stdio::from(terminal))
@@ -65,6 +67,14 @@ impl Stream {
 
     pub fn samples(&self) -> impl Iterator<Item = Sample> {
         self.samples.iter()
+    }
+
+    pub fn try_next(&self) -> Result<Option<Sample>> {
+        match self.samples.try_recv() {
+            Ok(sample) => Ok(Some(sample)),
+            Err(TryRecvError::Empty) => Ok(None),
+            Err(TryRecvError::Disconnected) => bail!("nettop stopped unexpectedly"),
+        }
     }
 }
 

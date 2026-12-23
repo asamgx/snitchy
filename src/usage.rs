@@ -91,7 +91,7 @@ pub struct Usage {
     vpns: BTreeSet<String>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq, Serialize)]
 pub struct Report {
     pub apps: Vec<App>,
     pub active_vpns: Vec<String>,
@@ -100,7 +100,7 @@ pub struct Report {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct App {
     pub name: String,
-    pub processes: usize,
+    pub pids: Vec<i32>,
     #[serde(flatten)]
     pub rate: Rate,
     pub countries: Vec<String>,
@@ -111,7 +111,7 @@ pub struct App {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Tool {
     pub name: String,
-    pub processes: usize,
+    pub pids: Vec<i32>,
     #[serde(flatten)]
     pub rate: Rate,
     pub countries: Vec<String>,
@@ -125,7 +125,7 @@ pub struct Rate {
 }
 
 impl Rate {
-    fn total(self) -> u64 {
+    pub fn total(self) -> u64 {
         self.down_bytes_per_second + self.up_bytes_per_second
     }
 }
@@ -142,6 +142,13 @@ pub struct Destination {
 }
 
 impl Usage {
+    pub fn after_baseline() -> Self {
+        Self {
+            has_baseline: true,
+            ..Self::default()
+        }
+    }
+
     pub fn record_sample<'a>(&mut self, rows: impl IntoIterator<Item = (&'a Owner, &'a Row)>) {
         let is_baseline = !self.has_baseline;
         for (owner, row) in rows {
@@ -198,7 +205,7 @@ impl Usage {
                 let destinations = self.destinations(group, geo, include_idle);
                 Tool {
                     name: name.clone(),
-                    processes: group.pids.len(),
+                    pids: sorted(&group.pids),
                     rate: self.rate(group.traffic),
                     countries: countries(&destinations),
                     destinations,
@@ -209,15 +216,15 @@ impl Usage {
         tools.sort_by_key(|tool| Reverse(tool.rate.total()));
 
         let mut traffic = app.own.traffic;
-        let mut processes = app.own.pids.len();
+        let mut pids = app.own.pids.clone();
         for group in app.tools.values() {
             traffic += group.traffic;
-            processes += group.pids.len();
+            pids.extend(&group.pids);
         }
         let everywhere = tools.iter().flat_map(|tool| &tool.destinations);
         App {
             name: name.to_owned(),
-            processes,
+            pids: sorted(&pids),
             rate: self.rate(traffic),
             countries: countries(destinations.iter().chain(everywhere)),
             destinations,
@@ -261,6 +268,12 @@ impl Usage {
             up_bytes_per_second: per_second(traffic.up),
         }
     }
+}
+
+fn sorted(pids: &HashSet<i32>) -> Vec<i32> {
+    let mut pids: Vec<_> = pids.iter().copied().collect();
+    pids.sort_unstable();
+    pids
 }
 
 fn countries<'a>(destinations: impl IntoIterator<Item = &'a Destination>) -> Vec<String> {
@@ -334,7 +347,7 @@ mod tests {
         let names: Vec<_> = apps.iter().map(|app| app.name.as_str()).collect();
         assert_eq!(names, ["Terminal", "Slack"]);
         assert_eq!(apps[0].rate.down_bytes_per_second, 1620);
-        assert_eq!(apps[0].processes, 4);
+        assert_eq!(apps[0].pids, [2, 3, 4, 5]);
     }
 
     #[test]
@@ -343,7 +356,7 @@ mod tests {
         let tools: Vec<_> = apps[0]
             .tools
             .iter()
-            .map(|tool| (tool.name.as_str(), tool.processes, tool.rate.total()))
+            .map(|tool| (tool.name.as_str(), tool.pids.len(), tool.rate.total()))
             .collect();
         assert_eq!(tools, [("git", 1, 1000), ("curl", 2, 600)]);
     }

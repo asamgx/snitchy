@@ -30,10 +30,10 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 3. Live view
 
-- [ ] Live app list with sub-items, sorting and filtering
-- [ ] Detail view: processes, connections, owners and countries
-- [ ] Rate sparklines
-- [ ] Catppuccin theme
+- [x] Live app list with sub-items, sorting and filtering
+- [x] Detail view: processes, connections, owners and countries
+- [x] Rate sparklines
+- [x] Catppuccin theme
 
 ## 4. Why
 

@@ -70,7 +70,7 @@ fn lines(report: &Report, show_connections: bool) -> Vec<Line> {
             );
         }
         for tool in &app.tools {
-            let label = match tool.processes {
+            let label = match tool.pids.len() {
                 1 => format!("  └ {}", tool.name),
                 count => format!("  └ {} ({count})", tool.name),
             };
@@ -88,11 +88,15 @@ fn lines(report: &Report, show_connections: bool) -> Vec<Line> {
     lines
 }
 
-fn destination_line(indent: &str, destination: &Destination) -> Line {
-    let label = match (destination.ip, destination.port) {
+pub fn destination_label(destination: &Destination) -> String {
+    match (destination.ip, destination.port) {
         (Some(ip), Some(port)) => SocketAddr::new(ip, port).to_string(),
         _ => "unknown destination".to_owned(),
-    };
+    }
+}
+
+fn destination_line(indent: &str, destination: &Destination) -> Line {
+    let label = destination_label(destination);
     let vpn = destination.uses_vpn.then(|| "via VPN".to_owned());
     let place = [&destination.network, &destination.country, &vpn];
     Line {
@@ -107,7 +111,7 @@ fn destination_line(indent: &str, destination: &Destination) -> Line {
     }
 }
 
-fn summarise(countries: &[String]) -> String {
+pub fn summarise(countries: &[String]) -> String {
     let shown = countries.len().min(MAX_COUNTRIES);
     let names = countries[..shown].join(", ");
     match countries.len() - shown {
@@ -116,7 +120,7 @@ fn summarise(countries: &[String]) -> String {
     }
 }
 
-fn format_rate(bytes: u64) -> String {
+pub fn format_rate(bytes: u64) -> String {
     let (unit, name) = match bytes {
         0..1_000 => return format!("{bytes} B/s"),
         1_000..1_000_000 => (1_000, "KB/s"),
@@ -150,13 +154,13 @@ mod tests {
         Report {
             apps: vec![App {
                 name: "Terminal".to_owned(),
-                processes: 3,
+                pids: vec![1, 2, 3],
                 rate: rate(1_250_000),
                 countries: vec!["Ireland".to_owned()],
                 destinations: Vec::new(),
                 tools: vec![Tool {
                     name: "curl".to_owned(),
-                    processes: 2,
+                    pids: vec![1, 2],
                     rate: rate(1_200_000),
                     countries: vec!["Ireland".to_owned()],
                     destinations: vec![destination],
