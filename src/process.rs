@@ -146,7 +146,7 @@ mod tests {
         let process = inspect(pid);
         let expected = std::env::current_exe().unwrap().canonicalize().unwrap();
         assert_eq!(process.executable.unwrap(), expected);
-        assert!(!process.arguments.is_empty());
-        assert!(!process.ancestors.is_empty());
+        assert!(process.arguments.iter().cloned().eq(std::env::args()));
+        assert!(process.ancestors.first().is_some());
     }
 }
