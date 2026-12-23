@@ -57,12 +57,12 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 7. Design pass
 
-- [ ] Review the layout, including narrow windows and a side-by-side view
-- [ ] Improve colours and contrast, and add a light theme
-- [ ] Show process names in the detail view
-- [ ] Add a help screen, mouse support and smoother scrolling
-- [ ] Review labels, empty screens and error messages
-- [ ] Offer to download the country data on first run
+- [x] Review the layout, including narrow windows and a side-by-side view
+- [x] Improve colours and contrast, and add a light theme
+- [x] Show process names in the detail view
+- [x] Add a help screen, mouse support and smoother scrolling
+- [x] Review labels, empty screens and error messages
+- [x] Offer to download the country data on first run
 
 ## 8. Release
 

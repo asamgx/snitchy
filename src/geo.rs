@@ -114,6 +114,21 @@ fn database_path(directory: &Path, name: &str) -> PathBuf {
     directory.join(format!("{name}.mmdb"))
 }
 
+fn declined_marker() -> Option<PathBuf> {
+    Some(directory()?.join("without-places"))
+}
+
+pub fn is_offer_declined() -> bool {
+    declined_marker().is_some_and(|marker| marker.exists())
+}
+
+pub fn decline_offer() -> Result<()> {
+    let marker = declined_marker().context("could not find your home folder")?;
+    fs::create_dir_all(marker.with_file_name(""))?;
+    fs::write(marker, "")?;
+    Ok(())
+}
+
 pub fn update() -> Result<()> {
     let directory = directory().context("could not find your home folder")?;
     fs::create_dir_all(&directory)

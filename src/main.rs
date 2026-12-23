@@ -9,12 +9,14 @@ mod notice;
 mod output;
 mod process;
 mod services;
+mod text;
+mod theme;
 mod tui;
 mod usage;
 
 use std::{
     collections::HashMap,
-    io::{self, IsTerminal},
+    io::{self, IsTerminal, Write},
 };
 
 use anyhow::{Result, ensure};
@@ -27,6 +29,7 @@ use crate::{
     identity::Owner,
     nettop::{Row, Sample},
     notice::Notices,
+    theme::Theme,
     usage::{Report, Usage},
 };
 
@@ -56,6 +59,10 @@ struct Cli {
     /// Print JSON instead of text
     #[arg(long)]
     json: bool,
+
+    /// Colours of the live view
+    #[arg(long, value_enum, default_value_t)]
+    theme: theme::Choice,
 
     /// Do not save history while the live view is open
     #[arg(long)]
@@ -111,8 +118,39 @@ fn main() -> Result<()> {
     if prints_once || !io::stdout().is_terminal() {
         print_once(&cli, &geo)
     } else {
-        tui::run(geo, cli.all, !cli.no_history)
+        let geo = if geo.is_complete() {
+            geo
+        } else {
+            offer_places()?;
+            Geo::load()
+        };
+        tui::run(geo, Theme::load(cli.theme), cli.all, !cli.no_history)
     }
+}
+
+fn offer_places() -> Result<()> {
+    if !io::stdin().is_terminal() || geo::is_offer_declined() {
+        return Ok(());
+    }
+    println!("Snitchy can show the country and owner of each address.");
+    println!("This needs free offline data from DB-IP.com, about 20 MB on disk.");
+    println!("Your connections are never looked up online.");
+    print!("Download it now? [Y/n] ");
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    if io::stdin().read_line(&mut answer)? == 0 {
+        return Ok(());
+    }
+    if matches!(answer.trim().to_lowercase().as_str(), "" | "y" | "yes") {
+        if let Err(error) = geo::update() {
+            println!("The download failed: {error:#}");
+            println!("You can try again with `snitchy update-db`. Press Enter to continue.");
+            io::stdin().read_line(&mut answer)?;
+        }
+    } else {
+        geo::decline_offer()?;
+    }
+    Ok(())
 }
 
 fn print_once(cli: &Cli, geo: &Geo) -> Result<()> {

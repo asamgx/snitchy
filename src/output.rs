@@ -270,6 +270,7 @@ mod tests {
             apps: vec![App {
                 name: "Terminal".to_owned(),
                 pids: vec![1, 2, 3],
+                processes: Vec::new(),
                 executable: None,
                 cause: None,
                 worth_a_look: Vec::new(),
@@ -280,6 +281,7 @@ mod tests {
                 tools: vec![Tool {
                     name: "curl".to_owned(),
                     pids: vec![1, 2],
+                    processes: Vec::new(),
                     executable: None,
                     cause: None,
                     worth_a_look: Vec::new(),

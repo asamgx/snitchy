@@ -73,6 +73,12 @@ macOS background downloads: Transferring Apple Intelligence models, 65% done
 macOS only lets administrator accounts read the log these details come from. Other
 accounts get a general description of each service instead.
 
+Press `?` in the live view to see every key. You can also click an app or scroll with
+the mouse. To select text, hold Shift or Option, depending on your terminal.
+
+Colours follow your terminal's background. Press `t` to switch, or start with
+`--theme light` or `--theme dark`.
+
 An app marked `!` is worth a look, and Snitchy says why:
 
 - It runs from an unusual place, such as Downloads, a temporary folder or a disk image.

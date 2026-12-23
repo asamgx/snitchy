@@ -1,6 +1,6 @@
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     net::IpAddr,
     ops::AddAssign,
     path::{Path, PathBuf},
@@ -12,7 +12,7 @@ use crate::{
     cause::{self, Cause, Subject},
     evidence::Evidence,
     geo::Geo,
-    identity::Owner,
+    identity::{Owner, visible},
     nettop::{Endpoint, Row},
     notice::Notices,
 };
@@ -48,14 +48,13 @@ struct Route {
 #[derive(Default)]
 struct Group {
     traffic: Traffic,
-    pids: HashSet<i32>,
+    processes: BTreeMap<i32, String>,
     executable: Option<PathBuf>,
     routes: HashMap<Route, Traffic>,
 }
 
 impl Group {
     fn record(&mut self, row: &Row, is_baseline: bool) {
-        self.pids.insert(row.pid);
         let mut unexplained = row.traffic;
         for connection in &row.connections {
             unexplained = unexplained.saturating_sub(connection.traffic);
@@ -106,6 +105,7 @@ pub struct Report {
 pub struct App {
     pub name: String,
     pub pids: Vec<i32>,
+    pub processes: Vec<String>,
     pub executable: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
@@ -123,6 +123,7 @@ pub struct App {
 pub struct Tool {
     pub name: String,
     pub pids: Vec<i32>,
+    pub processes: Vec<String>,
     pub executable: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
@@ -175,6 +176,10 @@ impl Usage {
                 None => &mut app.own,
             };
             group.record(row, is_baseline);
+            group
+                .processes
+                .entry(row.pid)
+                .or_insert_with(|| process_name(owner, row));
             if group.executable.is_none() {
                 group.executable.clone_from(&owner.executable);
             }
@@ -225,7 +230,8 @@ impl Usage {
                 let destinations = self.destinations(group, geo, include_idle);
                 Tool {
                     name: name.clone(),
-                    pids: sorted(&group.pids),
+                    pids: group.processes.keys().copied().collect(),
+                    processes: distinct(&group.processes),
                     executable: group.executable.as_deref().map(display_path),
                     cause: None,
                     worth_a_look: Vec::new(),
@@ -240,15 +246,16 @@ impl Usage {
         tools.sort_by_key(|tool| Reverse(tool.rate.total()));
 
         let mut traffic = app.own.traffic;
-        let mut pids = app.own.pids.clone();
+        let mut processes = app.own.processes.clone();
         for group in app.tools.values() {
             traffic += group.traffic;
-            pids.extend(&group.pids);
+            processes.extend(group.processes.clone());
         }
         let everywhere = tools.iter().flat_map(|tool| &tool.destinations);
         App {
             name: name.to_owned(),
-            pids: sorted(&pids),
+            pids: processes.keys().copied().collect(),
+            processes: distinct(&processes),
             executable: app.own.executable.as_deref().map(display_path),
             cause: None,
             worth_a_look: Vec::new(),
@@ -377,10 +384,14 @@ fn display_path(path: &Path) -> String {
     }
 }
 
-fn sorted(pids: &HashSet<i32>) -> Vec<i32> {
-    let mut pids: Vec<_> = pids.iter().copied().collect();
-    pids.sort_unstable();
-    pids
+fn process_name(owner: &Owner, row: &Row) -> String {
+    let file_name = owner.executable.as_deref().and_then(Path::file_name);
+    file_name.map_or_else(|| row.name.clone(), |name| visible(&name.to_string_lossy()))
+}
+
+fn distinct(processes: &BTreeMap<i32, String>) -> Vec<String> {
+    let names: BTreeSet<&String> = processes.values().collect();
+    names.into_iter().cloned().collect()
 }
 
 fn countries<'a>(destinations: impl IntoIterator<Item = &'a Destination>) -> Vec<String> {

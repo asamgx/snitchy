@@ -67,6 +67,7 @@ pub enum State {
 pub struct Item {
     pub key: Key,
     pub pids: Vec<i32>,
+    pub processes: Vec<String>,
     pub rate: Rate,
     pub countries: Vec<String>,
 }
@@ -224,6 +225,7 @@ impl Live {
             items.push(Item {
                 key,
                 pids: app.pids.clone(),
+                processes: app.processes.clone(),
                 rate: app.rate,
                 countries: app.countries.clone(),
             });
@@ -233,6 +235,7 @@ impl Live {
                     items.push(Item {
                         key,
                         pids: tool.pids.clone(),
+                        processes: tool.processes.clone(),
                         rate: tool.rate,
                         countries: tool.countries.clone(),
                     });
@@ -285,6 +288,12 @@ impl Live {
         }
         found.retain(|_, reasons| !reasons.is_empty());
         found
+    }
+
+    pub fn select_index(&mut self, index: usize) {
+        if let Some(item) = self.items().into_iter().nth(index) {
+            self.selected = Some(item.key);
+        }
     }
 
     pub fn explain(&self, key: &Key, evidence: &Evidence) -> Option<Cause> {
