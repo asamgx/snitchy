@@ -5,7 +5,8 @@
 A read-only macOS command-line tool and TUI that answers one question:
 **what is using my network, and why?**
 
-**Status:** planning. Nothing is implemented yet.
+**Status:** early development. Snitchy can show which apps are using the network.
+The rest is on the [roadmap](ROADMAP.md).
 
 ## Why
 
@@ -30,14 +31,27 @@ Snitchy aims for the useful answer:
 - Keep history locally, with no account or subscription.
 - Offer plain text and JSON output as well as the TUI.
 
-The app list is planned to look like this:
+## Usage
+
+Build it with a recent version of Rust:
+
+```bash
+cargo run --release
+```
 
 ```
-Ghostty                 1.2 MB/s
-  └ git                 1.1 MB/s
-  └ curl                0.1 MB/s
-Slack                   0.1 MB/s
+App              Down          Up
+Ghostty      1.2 MB/s    5.4 KB/s
+  └ git      1.1 MB/s    5.0 KB/s
+  └ curl   100.0 KB/s     400 B/s
+Slack        2.1 KB/s     795 B/s
 ```
+
+| Option | What it does |
+|---|---|
+| `--seconds <N>` | Measure for N seconds instead of 3 |
+| `--all` | Include apps that used no data |
+| `--json` | Print JSON |
 
 ## Non-goals
 

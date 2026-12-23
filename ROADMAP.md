@@ -12,14 +12,14 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 1. Which app
 
-- [ ] Stream live traffic from `nettop`
-- [ ] Find the real app behind each process
-- [ ] Merge an app's own helpers into it
-- [ ] Show separate tools under the app they run in, such as `curl` under a terminal
-- [ ] Name the script behind generic tools such as `node` and `python`
-- [ ] Give common macOS services plain names
-- [ ] `snitchy` prints the top apps with download and upload rates
-- [ ] `--json` output
+- [x] Stream live traffic from `nettop`
+- [x] Find the real app behind each process
+- [x] Merge an app's own helpers into it
+- [x] Show separate tools under the app they run in, such as `curl` under a terminal
+- [x] Name the script behind generic tools such as `node` and `python`
+- [x] Give common macOS services plain names
+- [x] `snitchy` prints the top apps with download and upload rates
+- [x] `--json` output
 
 ## 2. Where
 
