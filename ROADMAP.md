@@ -1,45 +1,59 @@
 # Roadmap
 
+**The goal:** open Snitchy and see within seconds which apps on your Mac are using
+the network, how much, where the traffic goes and why.
+
 Each milestone should be useful on its own. Order matters more than dates.
 
 ## 0. Project setup
 
-- [ ] `cargo init`, formatting, linting and a basic CI check
-- [ ] Save sample `nettop` output as test fixtures, with addresses anonymised
+- [ ] Cargo project, formatting, linting and CI
+- [ ] Anonymised `nettop` samples as test fixtures
 
-## 1. Who: plain CLI
+## 1. Which app
 
-- [ ] Collect per-process traffic from `nettop`
-- [ ] `snitchy` prints the top processes with download and upload rates
+- [ ] Stream live traffic from `nettop`
+- [ ] Find the real app behind each process
+- [ ] Merge an app's own helpers into it
+- [ ] Show separate tools under the app they run in, such as `curl` under a terminal
+- [ ] Name the script behind generic tools such as `node` and `python`
+- [ ] Give common macOS services plain names
+- [ ] `snitchy` prints the top apps with download and upload rates
 - [ ] `--json` output
-- [ ] Parser tests against the fixtures
 
-## 2. Where: connections
+## 2. Where
 
-- [ ] List remote addresses and ports per process
-- [ ] Group helper processes under their parent app
-- [ ] Choose an offline IP database
-- [ ] Show network owner and approximate country
+- [ ] List remote IP addresses and ports per app
+- [ ] Show the network owner and country from an offline database
+- [ ] Command to download or update that database
+- [ ] Detect VPNs, avoid double counting and say when a destination is hidden
 
-## 3. Why: explanations
+## 3. Live view
 
-- [ ] Define a result type: `Known`, `Likely` or `Unknown`, each with evidence
-- [ ] First rule: `nsurlsessiond` working for `mobileassetd`, with progress
-- [ ] More rules: App Store, software updates, iCloud, Photos, Time Machine
-- [ ] `snitchy why <process>`
-
-## 4. TUI
-
-- [ ] Live process table with sorting and filtering
-- [ ] Detail pane: connections, cause and evidence
+- [ ] Live app list with sub-items, sorting and filtering
+- [ ] Detail view: processes, connections, owners and countries
 - [ ] Rate sparklines
 - [ ] Catppuccin theme
 
+## 4. Why
+
+- [ ] Mark each cause as `Known`, `Likely` or `Unknown`, with its evidence
+- [ ] Explain macOS background downloads, with progress where available
+- [ ] Explain App Store, software updates, iCloud, Photos and Time Machine
+- [ ] `snitchy why <app>`
+
 ## 5. History
 
-- [ ] Store samples in SQLite, with a retention limit
-- [ ] "What used my network in the last hour or day?"
+- [ ] Record usage locally while Snitchy is open, with a retention limit
+- [ ] Show which apps used the network over a chosen period
+- [ ] Remember which destinations each app has used before
 
-## 6. Release
+## 6. Worth a look
+
+- [ ] Point out unsigned apps, unusual file locations and first-time destinations
+- [ ] Always show the reasons, and never label an app malicious
+
+## 7. Release
 
 - [ ] Homebrew tap and crates.io
+- [ ] Support for more macOS versions

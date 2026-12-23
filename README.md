@@ -20,24 +20,43 @@ Snitchy aims for the useful answer:
 
 ## Goals
 
-- Show live download and upload rates per app and process.
-- Show the servers each one talks to, who owns them, and roughly where they are.
-- Explain the real cause behind shared system processes, with the evidence.
+- Show live download and upload rates for each app, by the name you know it by.
+- Show tools running inside another app underneath it.
+- Show the IP addresses each app talks to, who owns them and which country they
+  are in.
+- Explain why the traffic is happening, with the evidence.
+- Point out anything worth a closer look, and say why.
 - Say "unknown" instead of guessing.
 - Keep history locally, with no account or subscription.
 - Offer plain text and JSON output as well as the TUI.
 
+The app list is planned to look like this:
+
+```
+Ghostty                 1.2 MB/s
+  └ git                 1.1 MB/s
+  └ curl                0.1 MB/s
+Slack                   0.1 MB/s
+```
+
 ## Non-goals
 
 - Blocking traffic or acting as a firewall.
+- Detecting malware. Snitchy gives you facts to judge for yourself.
 - Inspecting packet contents or decrypting traffic.
 - Showing which browser tab is using the network.
-- Supporting Linux or Windows, at least for now.
+- Recording in the background while Snitchy is closed.
+- Supporting Linux or Windows.
 
 ## Privacy
 
-Everything stays on your Mac. IP owner and location lookups use an offline
-database, so your connections are never sent to a lookup service.
+Snitchy is read-only and works without `sudo`. Everything stays on your Mac. IP
+owner and country lookups use an offline database, so your connections are never
+sent to a lookup service.
+
+## Requirements
+
+macOS 27. Support for other versions is planned.
 
 ## Tech stack
 
@@ -49,8 +68,9 @@ database, so your connections are never sent to a lookup service.
 | JSON output | `serde`, `serde_json` |
 | Errors | `anyhow` |
 | Concurrency | Standard threads and channels, no async runtime |
-| History (later) | SQLite through `rusqlite` |
-| IP owner and location (later) | Offline database |
+| History | SQLite through `rusqlite` |
+| IP owner and country | DB-IP Lite, read offline with `maxminddb` |
+| macOS system calls | `libc` |
 | Traffic data | macOS `nettop` |
 | Cause detection | macOS unified log and files being written |
 
