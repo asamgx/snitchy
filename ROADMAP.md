@@ -53,7 +53,16 @@ Each milestone should be useful on its own. Order matters more than dates.
 - [ ] Point out unsigned apps, unusual file locations and first-time destinations
 - [ ] Always show the reasons, and never label an app malicious
 
-## 7. Release
+## 7. Design pass
+
+- [ ] Review the layout, including narrow windows and a side-by-side view
+- [ ] Improve colours and contrast, and add a light theme
+- [ ] Show process names in the detail view
+- [ ] Add a help screen, mouse support and smoother scrolling
+- [ ] Review labels, empty screens and error messages
+- [ ] Offer to download the country data on first run
+
+## 8. Release
 
 - [ ] Homebrew tap and crates.io
 - [ ] Support for more macOS versions
