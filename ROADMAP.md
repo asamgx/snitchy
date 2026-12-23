@@ -7,8 +7,8 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 0. Project setup
 
-- [ ] Cargo project, formatting, linting and CI
-- [ ] Anonymised `nettop` samples as test fixtures
+- [x] Cargo project, formatting, linting and CI
+- [x] Anonymised `nettop` samples as test fixtures
 
 ## 1. Which app
 

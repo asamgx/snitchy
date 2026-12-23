@@ -1,0 +1,16 @@
+[package]
+name = "snitchy"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "A read-only macOS CLI and TUI that explains what is using your network, and why"
+license = "MIT"
+repository = "https://github.com/asamgx/snitchy"
+publish = false
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
