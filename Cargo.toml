@@ -6,7 +6,9 @@ rust-version = "1.100"
 description = "A read-only macOS CLI and TUI that explains what is using your network, and why"
 license = "MIT"
 repository = "https://github.com/asamgx/snitchy"
-publish = false
+keywords = ["macos", "network", "tui", "monitor", "bandwidth"]
+categories = ["command-line-utilities", "network-programming"]
+include = ["/src", "/tests", "/README.md", "/LICENSE"]
 
 [dependencies]
 anyhow = "1"

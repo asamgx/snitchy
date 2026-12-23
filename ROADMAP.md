@@ -66,5 +66,7 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 8. Release
 
+- [ ] First release on GitHub, with a ready-to-run download
+- [ ] Sign the app so macOS opens it after a browser download
 - [ ] Homebrew tap and crates.io
 - [ ] Support for more macOS versions

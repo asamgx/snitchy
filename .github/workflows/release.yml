@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      ARCHIVE: snitchy-macos-arm64.tar.gz
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - name: Check that the tag matches the version
+        run: test "$TAG" = "v$(cargo pkgid | sed 's/.*[#@]//')"
+      - run: cargo test --locked
+      - run: cargo build --release --locked --target aarch64-apple-darwin
+      - name: Pack
+        run: |
+          tar -czf "$ARCHIVE" LICENSE README.md -C target/aarch64-apple-darwin/release snitchy
+          shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"
+      - name: Publish
+        run: gh release create "$TAG" "$ARCHIVE" "$ARCHIVE.sha256" --verify-tag --title "Snitchy ${TAG#v}" --generate-notes
