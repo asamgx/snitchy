@@ -137,8 +137,8 @@ rather than from their home country. A VPN hides what its own connections carry.
 
 Snitchy is read-only and works without `sudo`. Everything stays on your Mac. IP
 owner and country lookups use an offline database, so your connections are never
-sent to a lookup service. Only `snitchy update-db` goes online, to download that
-database.
+sent to a lookup service. Snitchy itself only goes online to download that
+database, when you accept the offer on first run or use `snitchy update-db`.
 
 The history holds app names, amounts of data, IP addresses and times. It is saved in
 `~/Library/Application Support/snitchy`, readable only by your account. Usage is kept

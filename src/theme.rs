@@ -1,6 +1,6 @@
 use clap::ValueEnum;
 use ratatui::style::Color;
-use terminal_colorsaurus::{QueryOptions, ThemeMode, theme_mode};
+use terminal_colorsaurus::{QueryOptions, background_color};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, ValueEnum)]
 pub enum Choice {
@@ -56,7 +56,7 @@ impl Theme {
         let is_light = match choice {
             Choice::Dark => false,
             Choice::Light => true,
-            Choice::Auto => theme_mode(QueryOptions::default()).is_ok_and(is_light),
+            Choice::Auto => has_light_background(),
         };
         if is_light { LIGHT } else { DARK }
     }
@@ -66,8 +66,9 @@ impl Theme {
     }
 }
 
-fn is_light(mode: ThemeMode) -> bool {
-    mode == ThemeMode::Light
+fn has_light_background() -> bool {
+    background_color(QueryOptions::default())
+        .is_ok_and(|background| background.perceived_lightness() > 0.5)
 }
 
 #[cfg(test)]
