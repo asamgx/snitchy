@@ -76,8 +76,9 @@ accounts get a general description of each service instead.
 Press `?` in the live view to see every key. You can also click an app or scroll with
 the mouse. To select text, hold Shift or Option, depending on your terminal.
 
-Colours follow your terminal's background. Press `t` to switch, or start with
-`--theme light` or `--theme dark`.
+Snitchy uses your terminal's own colours and background, including transparency. Press
+`t` for the built-in dark and light themes, or start with `--theme dark` or
+`--theme light`.
 
 An app marked `!` is worth a look, and Snitchy says why:
 

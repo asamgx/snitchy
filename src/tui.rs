@@ -27,7 +27,7 @@ use crate::{
     notice::{Notices, SignatureChecker},
     output::{destination_label, format_rate, summarise},
     text::{fit, fit_middle, wrap},
-    theme::Theme,
+    theme::{Theme, Themes},
     usual_networks,
 };
 
@@ -44,7 +44,7 @@ const HELP: [(&str, &str); 14] = [
     ("s", "Change the order"),
     ("a", "Show or hide idle apps"),
     ("p", "Pause or resume"),
-    ("t", "Switch between dark and light"),
+    ("t", "Switch colours: terminal, dark, light"),
     ("q", "Quit"),
     ("Mouse", "Click an app, or scroll either list"),
     ("", "Hold Shift or Option to select text"),
@@ -53,12 +53,12 @@ const HELP: [(&str, &str); 14] = [
     ("Likely", "The evidence is older or indirect"),
 ];
 
-pub fn run(geo: Geo, theme: Theme, show_idle: bool, keeps_history: bool) -> Result<()> {
+pub fn run(geo: Geo, themes: Themes, show_idle: bool, keeps_history: bool) -> Result<()> {
     let stream = Stream::start(None)?;
     let collector = Collector::start()?;
     let usual_networks = usual_networks(&geo);
     let has_history_failed = usual_networks.is_err();
-    let mut view = View::new(geo, theme, show_idle);
+    let mut view = View::new(geo, themes, show_idle);
     view.notices = Notices::new(usual_networks.unwrap_or_default());
     view.has_history_failed = has_history_failed;
     if keeps_history {
@@ -90,7 +90,7 @@ fn release_mouse_on_panic() {
 
 struct View {
     live: Live,
-    theme: Theme,
+    themes: Themes,
     evidence: Evidence,
     notices: Notices,
     recorder: Option<Recorder>,
@@ -110,10 +110,10 @@ enum Flow {
 }
 
 impl View {
-    fn new(geo: Geo, theme: Theme, show_idle: bool) -> Self {
+    fn new(geo: Geo, themes: Themes, show_idle: bool) -> Self {
         Self {
             live: Live::new(geo, show_idle),
-            theme,
+            themes,
             evidence: Evidence::default(),
             notices: Notices::default(),
             recorder: None,
@@ -202,7 +202,7 @@ impl View {
             KeyCode::Char('s') => self.live.sort = self.live.sort.next(),
             KeyCode::Char('a') => self.live.show_idle = !self.live.show_idle,
             KeyCode::Char('p' | ' ') => self.live.is_paused = !self.live.is_paused,
-            KeyCode::Char('t') => self.theme = self.theme.other(),
+            KeyCode::Char('t') => self.themes.switch(),
             _ => {}
         }
         Flow::Continue
@@ -254,7 +254,9 @@ impl View {
     }
 
     fn draw(&mut self, frame: &mut Frame) {
-        let background = Style::new().bg(self.theme.base).fg(self.theme.text);
+        let background = Style::new()
+            .bg(self.themes.current().base)
+            .fg(self.themes.current().text);
         frame.render_widget(Block::new().style(background), frame.area());
         let [header, body, footer] = Layout::vertical([
             Constraint::Length(1),
@@ -284,7 +286,7 @@ impl View {
     }
 
     fn draw_header(&self, frame: &mut Frame, area: Rect) {
-        let theme = self.theme;
+        let theme = self.themes.current();
         let total = self.live.total();
         let mut line = Line::from(vec![
             " snitchy ".fg(theme.accent).bold(),
@@ -292,7 +294,7 @@ impl View {
             format!(" ↑ {} ", format_rate(total.up_bytes_per_second)).fg(theme.up),
         ]);
         if self.live.is_paused {
-            line.push_span(" paused ".fg(theme.base).bg(theme.caution));
+            line.push_span(" paused ".fg(theme.caution).reversed());
         }
         if self.has_history_failed {
             line.push_span(" history is not being saved ".fg(theme.notice));
@@ -333,7 +335,7 @@ impl View {
         index: usize,
         notices: &HashMap<Key, Vec<String>>,
     ) {
-        let theme = self.theme;
+        let theme = self.themes.current();
         let title = format!(" Apps by {} ", self.live.sort.label());
         let block = panel(theme, title);
         let inside = block.inner(area);
@@ -429,7 +431,7 @@ impl View {
         item: Option<&Item>,
         notices: &[String],
     ) {
-        let theme = self.theme;
+        let theme = self.themes.current();
         self.details_area = area;
         let Some(item) = item else {
             frame.render_widget(panel(theme, " Connections ".to_owned()), area);
@@ -478,7 +480,7 @@ impl View {
     }
 
     fn draw_footer(&self, frame: &mut Frame, area: Rect) {
-        let theme = self.theme;
+        let theme = self.themes.current();
         if self.is_filtering {
             let line = Line::from(vec![
                 " Filter: ".fg(theme.notice),
@@ -527,7 +529,7 @@ impl View {
 
     fn draw_help(&self, frame: &mut Frame) {
         const KEY_WIDTH: usize = 10;
-        let theme = self.theme;
+        let theme = self.themes.current();
         let mut lines: Vec<Line> = HELP
             .iter()
             .map(|(key, action)| {
@@ -751,7 +753,7 @@ mod tests {
     use super::*;
     use crate::{
         live::tests::{live, row},
-        theme,
+        theme::Choice,
     };
 
     fn view() -> View {
@@ -765,7 +767,7 @@ mod tests {
         ];
         View {
             live: live(vec![first, second]),
-            ..View::new(Geo::default(), theme::DARK, false)
+            ..View::new(Geo::default(), Themes::load(Choice::Dark), false)
         }
     }
 

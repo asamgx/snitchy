@@ -44,11 +44,20 @@ pub fn wrap(text: &str, first: usize, rest: usize) -> Vec<String> {
             line.push_str(word);
             continue;
         }
-        if !line.is_empty() {
+        let mut word = word;
+        let room = limit.saturating_sub(width(&line) + gap);
+        if gap == 1 && width(word) > rest {
+            let (start, end) = word.split_at(take_width(word, room));
+            if !start.is_empty() {
+                line.push(' ');
+                line.push_str(start);
+                word = end;
+            }
+        }
+        if gap == 1 {
             lines.push(std::mem::take(&mut line));
             limit = rest.max(1);
         }
-        let mut word = word;
         while width(word) > limit {
             let one_letter = word.chars().next().map_or(0, char::len_utf8);
             let (start, end) = word.split_at(take_width(word, limit).max(one_letter));
@@ -88,6 +97,7 @@ mod tests {
     fn wraps_words_and_breaks_long_ones() {
         assert_eq!(wrap("one two three", 7, 5), ["one two", "three"]);
         assert_eq!(wrap("/a/long/path x", 4, 6), ["/a/l", "ong/pa", "th x"]);
+        assert_eq!(wrap("at /long/path", 6, 5), ["at /lo", "ng/pa", "th"]);
         assert_eq!(wrap("日本", 1, 1), ["日", "本"]);
         assert_eq!(wrap("", 5, 5).len(), 0);
     }

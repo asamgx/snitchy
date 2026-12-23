@@ -29,7 +29,7 @@ use crate::{
     identity::Owner,
     nettop::{Row, Sample},
     notice::Notices,
-    theme::Theme,
+    theme::Themes,
     usage::{Report, Usage},
 };
 
@@ -124,7 +124,7 @@ fn main() -> Result<()> {
             offer_places()?;
             Geo::load()
         };
-        tui::run(geo, Theme::load(cli.theme), cli.all, !cli.no_history)
+        tui::run(geo, Themes::load(cli.theme), cli.all, !cli.no_history)
     }
 }
 
