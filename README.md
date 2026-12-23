@@ -5,8 +5,8 @@
 A read-only macOS command-line tool and TUI that answers one question:
 **what is using my network, and why?**
 
-**Status:** early development. Snitchy can show which apps are using the network.
-The rest is on the [roadmap](ROADMAP.md).
+**Status:** early development. Snitchy can show which apps are using the network
+and where their traffic goes. The rest is on the [roadmap](ROADMAP.md).
 
 ## Why
 
@@ -36,22 +36,32 @@ Snitchy aims for the useful answer:
 Build it with a recent version of Rust:
 
 ```bash
-cargo run --release
+cargo install --path .
+snitchy update-db
+snitchy --connections
 ```
 
 ```
-App              Down          Up
-Ghostty      1.2 MB/s    5.4 KB/s
-  └ git      1.1 MB/s    5.0 KB/s
-  └ curl   100.0 KB/s     400 B/s
-Slack        2.1 KB/s     795 B/s
+App                           Down          Up  Where
+Ghostty                   1.2 MB/s    5.4 KB/s  Ireland, United States
+  └ git                   1.1 MB/s    5.0 KB/s  Ireland
+      203.0.113.5:443     1.1 MB/s    5.0 KB/s  Example Hosting, Ireland
+  └ curl                100.0 KB/s     400 B/s  United States
+      198.51.100.7:443  100.0 KB/s     400 B/s  Example Cloud, United States
 ```
+
+`update-db` downloads the country and network data. Run it again every month or so
+to stay current. Without it, Snitchy still shows apps and IP addresses.
 
 | Option | What it does |
 |---|---|
 | `--seconds <N>` | Measure for N seconds instead of 3 |
-| `--all` | Include apps that used no data |
+| `--connections` | List the IP addresses each app talked to |
+| `--all` | Include apps and connections that used no data |
 | `--json` | Print JSON |
+
+Countries are approximate, and large services often answer from a server near you
+rather than from their home country. A VPN hides what its own connections carry.
 
 ## Non-goals
 
@@ -66,7 +76,8 @@ Slack        2.1 KB/s     795 B/s
 
 Snitchy is read-only and works without `sudo`. Everything stays on your Mac. IP
 owner and country lookups use an offline database, so your connections are never
-sent to a lookup service.
+sent to a lookup service. Only `snitchy update-db` goes online, to download that
+database.
 
 ## Requirements
 
@@ -95,3 +106,6 @@ See [ROADMAP.md](ROADMAP.md).
 ## License
 
 [MIT](LICENSE)
+
+[IP Geolocation by DB-IP](https://db-ip.com), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

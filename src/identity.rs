@@ -6,13 +6,16 @@ use crate::process::Process;
 pub struct Owner {
     pub app: String,
     pub tool: Option<String>,
+    pub is_vpn: bool,
 }
 
 pub fn identify(process: &Process, fallback_name: &str) -> Owner {
+    let is_vpn = is_vpn(process);
     let Some(executable) = process.executable.as_deref() else {
         return Owner {
             app: service_name(fallback_name).map_or_else(|| visible(fallback_name), str::to_owned),
             tool: None,
+            is_vpn,
         };
     };
 
@@ -33,6 +36,7 @@ pub fn identify(process: &Process, fallback_name: &str) -> Owner {
         return Owner {
             app: standalone_name(executable, &process.arguments),
             tool: None,
+            is_vpn,
         };
     };
 
@@ -46,7 +50,21 @@ pub fn identify(process: &Process, fallback_name: &str) -> Owner {
     Owner {
         app: bundle_name(&host),
         tool,
+        is_vpn,
     }
+}
+
+fn is_vpn(process: &Process) -> bool {
+    let Some(executable) = process.executable.as_deref() else {
+        return false;
+    };
+    let is_network_extension = executable.starts_with("/Library/SystemExtensions")
+        && file_name(executable).contains("network-extension");
+    let is_known = matches!(
+        file_name(executable).as_str(),
+        "CloudflareWARP" | "openvpn" | "tailscaled" | "wireguard-go"
+    );
+    is_network_extension || is_known
 }
 
 fn bundle(path: &Path) -> Option<PathBuf> {
@@ -76,7 +94,7 @@ fn file_name(path: &Path) -> String {
     visible(&path.file_name().unwrap_or_default().to_string_lossy())
 }
 
-fn visible(name: &str) -> String {
+pub fn visible(name: &str) -> String {
     name.chars()
         .filter(|&letter| !letter.is_control() && !is_invisible(letter))
         .collect()
@@ -306,6 +324,19 @@ mod tests {
         let owner = identify(&process, "curl");
         assert_eq!(owner.app, "Ghostty");
         assert_eq!(owner.tool.as_deref(), Some("curl"));
+    }
+
+    #[test]
+    fn recognises_vpn_processes() {
+        let process = |path: &str| Process {
+            executable: Some(path.into()),
+            ..Process::default()
+        };
+        let extension = "/Library/SystemExtensions/ID/com.example.network-extension.systemextension/Contents/MacOS/com.example.network-extension";
+        assert!(is_vpn(&process(extension)));
+        assert!(is_vpn(&process("/opt/homebrew/bin/openvpn")));
+        assert!(!is_vpn(&process("/usr/bin/curl")));
+        assert!(!is_vpn(&Process::default()));
     }
 
     #[test]

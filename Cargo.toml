@@ -2,7 +2,7 @@
 name = "snitchy"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.100"
 description = "A read-only macOS CLI and TUI that explains what is using your network, and why"
 license = "MIT"
 repository = "https://github.com/asamgx/snitchy"
@@ -12,6 +12,7 @@ publish = false
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
+maxminddb = "0.34"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

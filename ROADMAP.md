@@ -23,9 +23,9 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 2. Where
 
-- [ ] List remote IP addresses and ports per app
-- [ ] Show the network owner and country from an offline database
-- [ ] Command to download or update that database
+- [x] List remote IP addresses and ports per app
+- [x] Show the network owner and country from an offline database
+- [x] Command to download or update that database
 - [ ] Detect VPNs, avoid double counting and say when a destination is hidden
 
 ## 3. Live view

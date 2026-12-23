@@ -1,6 +1,7 @@
 use std::{
     fs::File,
     io::{BufRead, BufReader},
+    net::IpAddr,
     os::fd::{FromRawFd, OwnedFd},
     process::{Child, Command, Stdio},
     ptr,
@@ -17,6 +18,20 @@ pub struct Row {
     pub name: String,
     pub pid: i32,
     pub traffic: Traffic,
+    pub connections: Vec<Connection>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Connection {
+    pub remote: Option<Endpoint>,
+    pub uses_vpn: bool,
+    pub traffic: Traffic,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Endpoint {
+    pub address: IpAddr,
+    pub port: u16,
 }
 
 pub type Sample = Vec<Row>;
@@ -31,8 +46,8 @@ impl Stream {
         // nettop block-buffers its output unless stdout is a terminal.
         let (reader, terminal) = open_terminal()?;
         let child = Command::new("/usr/bin/nettop")
-            .args(["-P", "-x", "-d", "-n", "-t", "external"])
-            .args(["-J", "bytes_in,bytes_out", "-s", "1"])
+            .args(["-x", "-d", "-n", "-t", "external"])
+            .args(["-J", "interface,bytes_in,bytes_out", "-s", "1"])
             .args(["-L", &(seconds + 1).to_string()])
             // nettop spins at full CPU when stdin is at end of file.
             .stdin(Stdio::from(terminal.try_clone()?))
@@ -95,7 +110,7 @@ fn close_on_exec(descriptor: &OwnedFd) -> Result<()> {
 
 fn read_samples(mut input: impl BufRead, mut emit: impl FnMut(Sample) -> bool) {
     let mut current: Option<Sample> = None;
-    let mut has_time_column = false;
+    let mut columns = Columns::default();
     let mut bytes = Vec::new();
 
     // A closed pseudo-terminal reports an error instead of end of file.
@@ -103,14 +118,14 @@ fn read_samples(mut input: impl BufRead, mut emit: impl FnMut(Sample) -> bool) {
         let text = String::from_utf8_lossy(&bytes);
         let line = text.trim_end();
         if line.ends_with(",bytes_in,bytes_out,") {
-            has_time_column = line.starts_with("time,");
+            columns = Columns::from_header(line);
             if let Some(sample) = current.replace(Sample::new())
                 && !emit(sample)
             {
                 return;
             }
-        } else if let (Some(sample), Some(row)) = (&mut current, parse_row(line, has_time_column)) {
-            sample.push(row);
+        } else if let Some(sample) = &mut current {
+            add_line(sample, line, &columns);
         }
         bytes.clear();
     }
@@ -119,29 +134,109 @@ fn read_samples(mut input: impl BufRead, mut emit: impl FnMut(Sample) -> bool) {
     }
 }
 
-fn parse_row(line: &str, has_time_column: bool) -> Option<Row> {
-    if line.contains("<->") {
-        return None;
-    }
-    let line = if has_time_column {
-        line.split_once(',')?.1
-    } else {
-        line
+fn add_line(sample: &mut Sample, line: &str, columns: &Columns) {
+    let Some(line) = columns.split(line) else {
+        return;
     };
-    let mut fields = line.strip_suffix(',')?.rsplitn(3, ',');
-    let up = fields.next()?.parse().ok()?;
-    let down = fields.next()?.parse().ok()?;
-    let (name, pid) = fields.next()?.trim_end_matches(',').rsplit_once('.')?;
-    Some(Row {
-        name: name.trim().to_owned(),
-        pid: pid.parse().ok()?,
-        traffic: Traffic { down, up },
+    if let Some((_, remote)) = line.name.split_once("<->") {
+        if let Some(row) = sample.last_mut() {
+            row.connections.push(Connection {
+                remote: parse_endpoint(remote),
+                uses_vpn: is_tunnel(line.interface),
+                traffic: line.traffic,
+            });
+        }
+    } else if let Some((name, pid)) = line.name.rsplit_once('.')
+        && let Ok(pid) = pid.parse()
+    {
+        sample.push(Row {
+            name: name.trim().to_owned(),
+            pid,
+            traffic: line.traffic,
+            connections: Vec::new(),
+        });
+    }
+}
+
+#[derive(Default)]
+struct Columns {
+    has_time: bool,
+    names: Vec<String>,
+}
+
+struct Line<'a> {
+    name: &'a str,
+    interface: &'a str,
+    traffic: Traffic,
+}
+
+impl Columns {
+    fn from_header(header: &str) -> Self {
+        let has_time = header.starts_with("time,");
+        let header = header.strip_prefix("time,").unwrap_or(header);
+        let names = header.split(',').filter(|name| !name.is_empty());
+        Self {
+            has_time,
+            names: names.map(str::to_owned).collect(),
+        }
+    }
+
+    fn split<'a>(&self, line: &'a str) -> Option<Line<'a>> {
+        let line = if self.has_time {
+            line.split_once(',')?.1
+        } else {
+            line
+        };
+        let mut values = line.strip_suffix(',')?.rsplitn(self.names.len() + 1, ',');
+        let mut traffic = Traffic::default();
+        let mut interface = "";
+        for name in self.names.iter().rev() {
+            let value = values.next()?;
+            match name.as_str() {
+                "bytes_in" => traffic.down = parse_bytes(value)?,
+                "bytes_out" => traffic.up = parse_bytes(value)?,
+                "interface" => interface = value,
+                _ => {}
+            }
+        }
+        Some(Line {
+            name: values.next()?.trim_start(),
+            interface,
+            traffic,
+        })
+    }
+}
+
+fn parse_bytes(value: &str) -> Option<u64> {
+    // nettop leaves the byte counts of a closed connection blank.
+    if value.is_empty() {
+        return Some(0);
+    }
+    value.parse().ok()
+}
+
+fn parse_endpoint(endpoint: &str) -> Option<Endpoint> {
+    // IPv4 endpoints look like 192.0.2.1:443 and IPv6 ones like 2001:db8::1%en0.443.
+    let is_ipv4 = endpoint.matches(':').count() == 1;
+    let (address, port) = endpoint.rsplit_once(if is_ipv4 { ':' } else { '.' })?;
+    let address = address.split('%').next()?;
+    Some(Endpoint {
+        address: address.parse().ok()?,
+        port: port.parse().ok()?,
     })
+}
+
+fn is_tunnel(interface: &str) -> bool {
+    ["utun", "ipsec", "ppp"]
+        .iter()
+        .any(|prefix| interface.starts_with(prefix))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HEADER: &str = ",interface,bytes_in,bytes_out,\r\n";
 
     fn samples(input: &str) -> Vec<Sample> {
         let mut samples = Vec::new();
@@ -164,18 +259,30 @@ mod tests {
     }
 
     #[test]
-    fn skips_connections_in_the_connection_fixture() {
-        let samples = samples(include_str!("../tests/fixtures/nettop-connections.csv"));
+    fn reads_every_connection_in_the_connection_fixture() {
+        let fixture = include_str!("../tests/fixtures/nettop-connections.csv");
+        let samples = samples(fixture);
+        let connections = samples.iter().flatten().flat_map(|row| &row.connections);
         assert_eq!(samples.len(), 3);
-        assert!(samples.iter().flatten().all(|row| row.pid >= 400));
-        assert!(samples[0].iter().any(|row| row.name == "Slack Helper"));
+        assert_eq!(connections.count(), fixture.matches("<->").count());
+
+        let push = &samples[0][0];
+        assert_eq!(push.name, "apsd");
+        assert_eq!(
+            push.connections[0].remote,
+            Some(Endpoint {
+                address: "198.51.100.2".parse().unwrap(),
+                port: 5223
+            })
+        );
+        assert_eq!(push.connections[0].traffic, push.traffic);
     }
 
     #[test]
     fn splits_the_pid_at_the_last_dot() {
-        let row = parse_row("com.example.vpn.548,10,20,", false).unwrap();
-        assert_eq!(row.name, "com.example.vpn");
-        assert_eq!(row.pid, 548);
+        let samples = samples(&format!("{HEADER}com.example.vpn.548,,10,20,\r\n"));
+        let row = &samples[0][0];
+        assert_eq!((row.name.as_str(), row.pid), ("com.example.vpn", 548));
         assert_eq!(row.traffic, Traffic { down: 10, up: 20 });
     }
 
@@ -187,9 +294,41 @@ mod tests {
     }
 
     #[test]
+    fn parses_endpoints() {
+        for (text, address, port) in [
+            ("192.0.2.1:443", "192.0.2.1", 443),
+            ("2001:db8::1.443", "2001:db8::1", 443),
+            ("fe80::1%en0.5353", "fe80::1", 5353),
+        ] {
+            let endpoint = parse_endpoint(text).unwrap();
+            assert_eq!(endpoint.address, address.parse::<IpAddr>().unwrap());
+            assert_eq!(endpoint.port, port);
+        }
+        for text in ["*:*", "*.*", "", "192.0.2.1"] {
+            assert_eq!(parse_endpoint(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn recognises_vpn_interfaces() {
+        let samples = samples(&format!(
+            "{HEADER}curl.42,,2,0,\r\n   tcp4 192.0.2.1:50000<->192.0.2.2:443,utun4,1,0,\r\n   tcp4 192.0.2.1:50001<->192.0.2.2:443,en0,1,0,\r\n"
+        ));
+        let uses_vpn: Vec<_> = samples[0][0]
+            .connections
+            .iter()
+            .map(|c| c.uses_vpn)
+            .collect();
+        assert_eq!(uses_vpn, [true, false]);
+    }
+
+    #[test]
     fn ignores_malformed_rows() {
-        for line in ["", "curl", "curl.42", "curl.x,1,2,", "curl.42,-1,2,"] {
-            assert_eq!(parse_row(line, false), None, "{line}");
+        for line in ["", "curl", "curl.42", "curl.x,,1,2,", "curl.42,,-1,2,"] {
+            assert!(
+                samples(&format!("{HEADER}{line}\r\n"))[0].is_empty(),
+                "{line}"
+            );
         }
     }
 }
