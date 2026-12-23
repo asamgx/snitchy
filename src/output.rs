@@ -3,14 +3,17 @@ use std::{
     net::SocketAddr,
 };
 
+use serde::Serialize;
+
 use crate::{
     cause::Cause,
+    history::{PastApp, PastDestination},
     usage::{Destination, Rate, Report},
 };
 
 const MAX_COUNTRIES: usize = 3;
 
-pub fn write_json(out: &mut impl Write, report: &Report) -> io::Result<()> {
+pub fn write_json(out: &mut impl Write, report: &impl Serialize) -> io::Result<()> {
     serde_json::to_writer_pretty(&mut *out, report)?;
     writeln!(out)
 }
@@ -133,13 +136,85 @@ pub fn summarise(countries: &[String]) -> String {
 }
 
 pub fn format_rate(bytes: u64) -> String {
+    format!("{}/s", format_size(bytes))
+}
+
+pub fn format_size(bytes: u64) -> String {
     let (unit, name) = match bytes {
-        0..1_000 => return format!("{bytes} B/s"),
-        1_000..1_000_000 => (1_000, "KB/s"),
-        1_000_000..1_000_000_000 => (1_000_000, "MB/s"),
-        _ => (1_000_000_000, "GB/s"),
+        0..1_000 => return format!("{bytes} B"),
+        1_000..1_000_000 => (1_000, "KB"),
+        1_000_000..1_000_000_000 => (1_000_000, "MB"),
+        _ => (1_000_000_000, "GB"),
     };
     format!("{}.{} {name}", bytes / unit, bytes % unit * 10 / unit)
+}
+
+pub fn write_history(out: &mut impl Write, apps: &[PastApp]) -> io::Result<()> {
+    if apps.is_empty() {
+        return writeln!(
+            out,
+            "Nothing recorded for this period. Snitchy records while its live view is open."
+        );
+    }
+    let mut rows = Vec::new();
+    for app in apps {
+        rows.push((app.total.name.clone(), &app.total));
+        rows.extend(
+            app.tools
+                .iter()
+                .map(|tool| (format!("  └ {}", tool.name), tool)),
+        );
+    }
+    let width = rows
+        .iter()
+        .map(|(label, _)| label.chars().count())
+        .max()
+        .unwrap_or_default();
+    writeln!(out, "{:width$}  {:>10}  {:>10}", "App", "Down", "Up")?;
+    for (label, usage) in rows {
+        let (down, up) = (format_size(usage.down_bytes), format_size(usage.up_bytes));
+        writeln!(out, "{label:width$}  {down:>10}  {up:>10}")?;
+    }
+    Ok(())
+}
+
+pub fn write_past_destinations(
+    out: &mut impl Write,
+    destinations: &[PastDestination],
+) -> io::Result<()> {
+    if destinations.is_empty() {
+        return writeln!(out, "No recorded destinations for this app and period.");
+    }
+    let mut current = None;
+    for destination in destinations {
+        let source = (&destination.app, &destination.tool);
+        if current != Some(source) {
+            match &destination.tool {
+                Some(tool) => writeln!(out, "{tool} in {}", destination.app)?,
+                None => writeln!(out, "{}", destination.app)?,
+            }
+            writeln!(
+                out,
+                "  {:16}  {:16}  Destination",
+                "First seen", "Last seen"
+            )?;
+            current = Some(source);
+        }
+        let place: Vec<&str> = [&destination.network, &destination.country]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        let line = format!(
+            "  {:16}  {:16}  {}  {}",
+            destination.first_seen,
+            destination.last_seen,
+            destination.ip,
+            place.join(", ")
+        );
+        writeln!(out, "{}", line.trim_end())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ use crate::{
     cause::{Cause, Confidence},
     evidence::{Collector, Evidence},
     geo::Geo,
+    history::Recorder,
     live::{Detail, Item, Key, Live, State},
     nettop::Stream,
     output::{destination_label, format_rate, summarise},
@@ -36,18 +37,30 @@ mod theme {
 
 const ACTIVITY_WIDTH: u16 = 20;
 
-pub fn run(geo: Geo, show_idle: bool) -> Result<()> {
+pub fn run(geo: Geo, show_idle: bool, keeps_history: bool) -> Result<()> {
     let stream = Stream::start(None)?;
     let collector = Collector::start()?;
+    let mut view = View::new(geo, show_idle);
+    if keeps_history {
+        match Recorder::open() {
+            Ok(recorder) => view.recorder = recorder,
+            Err(_) => view.has_history_failed = true,
+        }
+    }
     let mut terminal = ratatui::try_init()?;
-    let result = View::new(geo, show_idle).run(&mut terminal, &stream, &collector);
+    let result = view.run(&mut terminal, &stream, &collector);
     ratatui::restore();
+    if let Some(recorder) = &mut view.recorder {
+        recorder.finish(view.live.geo())?;
+    }
     result
 }
 
 struct View {
     live: Live,
     evidence: Evidence,
+    recorder: Option<Recorder>,
+    has_history_failed: bool,
     is_filtering: bool,
     apps: TableState,
     first_detail: usize,
@@ -64,6 +77,8 @@ impl View {
         Self {
             live: Live::new(geo, show_idle),
             evidence: Evidence::default(),
+            recorder: None,
+            has_history_failed: false,
             is_filtering: false,
             apps: TableState::default(),
             first_detail: 0,
@@ -97,7 +112,14 @@ impl View {
             }
             needs_draw |= collector.drain(&mut self.evidence);
             while let Some(sample) = stream.try_next()? {
-                self.live.update(owners.resolve(sample));
+                let rows = owners.resolve(sample);
+                if let Some(recorder) = &mut self.recorder
+                    && recorder.record(&rows, self.live.geo()).is_err()
+                {
+                    self.recorder = None;
+                    self.has_history_failed = true;
+                }
+                self.live.update(rows);
                 needs_draw = true;
             }
         }
@@ -180,6 +202,9 @@ impl View {
         ];
         if self.live.is_paused {
             line.push(" paused ".fg(theme::BASE).bg(theme::YELLOW));
+        }
+        if self.has_history_failed {
+            line.push(" history is not being saved ".fg(theme::PEACH));
         }
         if !self.live.active_vpns().is_empty() {
             let vpns = self.live.active_vpns().join(" and ");

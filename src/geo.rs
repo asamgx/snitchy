@@ -105,7 +105,7 @@ fn is_local(address: IpAddr) -> bool {
     }
 }
 
-fn directory() -> Option<PathBuf> {
+pub fn directory() -> Option<PathBuf> {
     let home = std::env::home_dir()?;
     Some(home.join("Library/Application Support/snitchy"))
 }

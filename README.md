@@ -73,6 +73,16 @@ macOS background downloads: Transferring Apple Intelligence models, 65% done
 macOS only lets administrator accounts read the log these details come from. Other
 accounts get a general description of each service instead.
 
+While the live view is open, Snitchy keeps a history on your Mac:
+
+| Command | What it does |
+|---|---|
+| `snitchy history` | Show how much each app used in the last 24 hours |
+| `snitchy history --last 7d` | Look further back, up to 30 days |
+| `snitchy history slack` | List the destinations an app used, and when |
+| `snitchy history --clear` | Erase the history |
+| `snitchy --no-history` | Open the live view without recording |
+
 To print one measurement instead, run `snitchy --connections`:
 
 ```
@@ -113,6 +123,10 @@ Snitchy is read-only and works without `sudo`. Everything stays on your Mac. IP
 owner and country lookups use an offline database, so your connections are never
 sent to a lookup service. Only `snitchy update-db` goes online, to download that
 database.
+
+The history holds app names, amounts of data, IP addresses and times. It is saved in
+`~/Library/Application Support/snitchy`, readable only by your account. Usage is kept
+for 30 days and destinations for 90 days after they were last used.
 
 ## Requirements
 

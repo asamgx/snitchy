@@ -46,9 +46,9 @@ Each milestone should be useful on its own. Order matters more than dates.
 
 ## 5. History
 
-- [ ] Record usage locally while Snitchy is open, with a retention limit
-- [ ] Show which apps used the network over a chosen period
-- [ ] Remember which destinations each app has used before
+- [x] Record usage locally while Snitchy is open, with a retention limit
+- [x] Show which apps used the network over a chosen period
+- [x] Remember which destinations each app has used before
 
 ## 6. Worth a look
 

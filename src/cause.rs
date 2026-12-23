@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::{
     evidence::{Evidence, Seen, is_asset_service},
+    output::format_size,
     services,
 };
 
@@ -254,10 +255,6 @@ fn list(names: &[impl AsRef<str>]) -> String {
         (0, _) => shown_names.join(""),
         (more, _) => format!("{} and {more} more", shown_names.join(", ")),
     }
-}
-
-fn format_size(bytes: u64) -> String {
-    crate::output::format_rate(bytes).replace("/s", "")
 }
 
 #[cfg(test)]

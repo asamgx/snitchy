@@ -169,7 +169,7 @@ fn parse_backup(status: &str) -> Option<Backup> {
     Some(Backup { percent })
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()

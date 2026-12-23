@@ -1,6 +1,7 @@
 mod cause;
 mod evidence;
 mod geo;
+mod history;
 mod identity;
 mod live;
 mod nettop;
@@ -21,6 +22,7 @@ use clap::{Parser, Subcommand};
 use crate::{
     evidence::{Collector, Evidence},
     geo::Geo,
+    history::Store,
     identity::Owner,
     nettop::{Row, Sample},
     usage::{Report, Usage},
@@ -52,6 +54,10 @@ struct Cli {
     /// Print JSON instead of text
     #[arg(long)]
     json: bool,
+
+    /// Do not save history while the live view is open
+    #[arg(long)]
+    no_history: bool,
 }
 
 #[derive(Subcommand)]
@@ -60,6 +66,23 @@ enum Action {
     Why {
         /// Part of the app's name
         app: String,
+    },
+    /// Show which apps used the network while Snitchy was open
+    History {
+        /// Show the destinations of apps with this in their name
+        app: Option<String>,
+
+        /// How far back to look, such as 30m, 24h or 7d
+        #[arg(short, long, default_value = "24h", value_parser = history::parse_period)]
+        last: i64,
+
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+
+        /// Erase everything recorded so far
+        #[arg(long, exclusive = true)]
+        clear: bool,
     },
     /// Download the latest offline country and network data
     UpdateDb,
@@ -70,6 +93,14 @@ fn main() -> Result<()> {
     match &cli.command {
         Some(Action::UpdateDb) => return geo::update(),
         Some(Action::Why { app }) => return print_why(app),
+        Some(Action::History { clear: true, .. }) => {
+            Store::open()?.clear()?;
+            println!("History erased.");
+            return Ok(());
+        }
+        Some(Action::History {
+            app, last, json, ..
+        }) => return print_history(app.as_deref(), *last, *json),
         None => {}
     }
 
@@ -78,7 +109,7 @@ fn main() -> Result<()> {
     if prints_once || !io::stdout().is_terminal() {
         print_once(&cli, &geo)
     } else {
-        tui::run(geo, cli.all)
+        tui::run(geo, cli.all, !cli.no_history)
     }
 }
 
@@ -101,10 +132,36 @@ fn print_once(cli: &Cli, geo: &Geo) -> Result<()> {
     } else {
         output::write_text(&mut io::stdout().lock(), &report, cli.connections)
     };
+    ignore_closed_pipe(written)
+}
+
+fn ignore_closed_pipe(written: io::Result<()>) -> Result<()> {
     match written {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         result => Ok(result?),
     }
+}
+
+fn print_history(app: Option<&str>, last: i64, json: bool) -> Result<()> {
+    let store = Store::open()?;
+    let start = evidence::now() - last;
+    let mut out = io::stdout().lock();
+    let written = if let Some(app) = app {
+        let destinations = store.destinations(app, start)?;
+        if json {
+            output::write_json(&mut out, &destinations)
+        } else {
+            output::write_past_destinations(&mut out, &destinations)
+        }
+    } else {
+        let apps = store.usage_since(start)?;
+        if json {
+            output::write_json(&mut out, &apps)
+        } else {
+            output::write_history(&mut out, &apps)
+        }
+    };
+    ignore_closed_pipe(written)
 }
 
 fn measure_and_explain(seconds: u32, geo: &Geo, include_idle: bool) -> Result<Report> {

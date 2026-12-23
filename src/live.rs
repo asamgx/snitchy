@@ -168,6 +168,10 @@ impl Live {
         self.seconds > 0
     }
 
+    pub fn geo(&self) -> &Geo {
+        &self.geo
+    }
+
     pub fn has_places(&self) -> bool {
         self.geo.is_complete()
     }
