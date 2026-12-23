@@ -147,6 +147,7 @@ mod tests {
         let expected = std::env::current_exe().unwrap().canonicalize().unwrap();
         assert_eq!(process.executable.unwrap(), expected);
         assert!(process.arguments.iter().cloned().eq(std::env::args()));
-        assert!(process.ancestors.first().is_some());
+        let parent = i32::try_from(std::os::unix::process::parent_id()).unwrap();
+        assert_eq!(process.ancestors.first(), executable(parent).as_ref());
     }
 }
