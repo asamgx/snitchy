@@ -110,8 +110,12 @@ You need [Rust](https://rustup.rs) 1.100 or newer. If yours is older, run `rustu
 first.
 
 ```bash
-cargo install --locked --git https://github.com/asamgx/snitchy
+git clone https://github.com/asamgx/snitchy
+cd snitchy
+make install
 ```
+
+`make uninstall` removes it again and keeps your history.
 
 </details>
 
@@ -223,9 +227,9 @@ Remove IP addresses and host names you don't want to share before posting output
 [roadmap](ROADMAP.md) for what's planned.
 
 ```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+make run     # run from source
+make check   # run every check before opening a pull request
+make         # list all commands
 ```
 
 ## License
