@@ -1,8 +1,6 @@
 <div align="center">
 
-# snitchy
-
-**Your apps talk. Snitchy tells.**
+<h1><img src="assets/banner.png" width="850" alt="snitchy: Your apps talk. Snitchy tells."></h1>
 
 See which app is using your Mac's network, where the traffic goes, and why.
 
